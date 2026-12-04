@@ -1,0 +1,62 @@
+"""Integration tests for Flask routes and API responses."""
+
+from __future__ import annotations
+
+import io
+
+from PIL import Image, PngImagePlugin
+
+from app import create_app
+
+
+def test_index_and_health():
+    app = create_app()
+    client = app.test_client()
+
+    res = client.get("/")
+    assert res.status_code == 200
+    assert "Görsel Doğrulama" in res.get_data(as_text=True)
+
+    health = client.get("/api/health")
+    assert health.status_code == 200
+    data = health.get_json()
+    assert data["status"] == "ok"
+    assert data["version"] == "0.1.0"
+    assert len(data["detectors"]) == 5
+
+
+def test_analyze_valid_ai_png():
+    app = create_app()
+    client = app.test_client()
+
+    buf = io.BytesIO()
+    meta = PngImagePlugin.PngInfo()
+    meta.add_text("Software", "Midjourney")
+    Image.new("RGB", (80, 60)).save(buf, format="PNG", pnginfo=meta)
+    buf.seek(0)
+
+    res = client.post(
+        "/api/analyze",
+        data={"image": (buf, "mj_sample.png")},
+        content_type="multipart/form-data",
+    )
+    assert res.status_code == 200
+    payload = res.get_json()
+    assert payload["image"]["format"] == "PNG"
+    assert payload["image"]["resolution"] == "80 × 60"
+    assert payload["overall"]["verdict"] == "ai_detected"
+    assert payload["overall"]["active_detector_count"] == 1
+    assert payload["overall"]["planned_detector_count"] == 4
+
+
+def test_analyze_invalid_file_returns_400():
+    app = create_app()
+    client = app.test_client()
+
+    res = client.post(
+        "/api/analyze",
+        data={"image": (io.BytesIO(b"corrupt"), "bad.txt")},
+        content_type="multipart/form-data",
+    )
+    assert res.status_code == 400
+    assert "error" in res.get_json()
