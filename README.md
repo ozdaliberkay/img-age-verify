@@ -8,10 +8,13 @@ Python ve Flask tabanlı, modüler mimariye sahip görsel doğrulama ve analiz w
 - **Metadata & Yapısal AI Kontrolü (`MetadataAIDetector`)**: EXIF, XMP, PNG (`tEXt`/`iTXt`) ve C2PA/JUMBF bloklarında Stable Diffusion, Midjourney, DALL-E, ComfyUI, AUTOMATIC1111, Firefly, `Steps`, `Sampler`, `CFG scale`, `TrainedAlgorithmicMedia` gibi AI üretim izlerini tarar.
 - **Modüler Dedektör Arayüzü**: `BaseDetector`, `DetectorResult` ve v0.2+ ağır modelleri için thread-safe Singleton `ModelManager` yapısı.
 
+## v0.2 Modüller
+- **Kişi Sayısı Tespiti — US-5** (`PersonCountDetector`): YOLO (`ultralytics`) ile görseldeki kişi sayısını, bounding box ve güven skorlarını üretir. Model `ModelManager` üzerinden tek sefer yüklenir; `PERSON_DETECT_MODEL` / `PERSON_DETECT_CONF` / `PERSON_DETECT_IOU` ile yapılandırılır.
+
 ## v0.2+ Yol Haritası (Mimari Hazır)
 1. **OpenCV (ORB / AKAZE) Sahtecilik Analizi** (`OpenCVForgeryDetector`): Kopyala-yapıştır (copy-move) ve bölge tutarsızlığı tespiti.
 2. **En Az 2 Bağımsız AI Yaklaşımı** (`AICNNDetector` + `AISecondaryDetector`): CNN + frekans/transformer tabanlı derin analiz ve `ModelManager` ile tek seferlik model yükleme.
-3. **Kişi Sayımı & Yaş Tahmini** (`AgeEstimationDetector`): Görseldeki kişi sayısını tespit etme ve her kişi için yaş tahmini üretme.
+3. **Kişi Bazlı Yaş Tahmini — US-6** (`AgeEstimationDetector`): US-5 kişi tespit çıktısını kullanarak her kişi için yaş tahmini üretme.
 
 ## Kurulum ve Çalıştırma
 ```bash

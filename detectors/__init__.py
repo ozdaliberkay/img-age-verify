@@ -7,6 +7,7 @@ from detectors.base import BaseDetector, DetectorResult, DetectorStatus, Verdict
 from detectors.metadata_detector import MetadataAIDetector
 from detectors.model_manager import ModelManager
 from detectors.opencv_forgery_detector import OpenCVForgeryDetector
+from detectors.person_count_detector import PersonCountDetector
 
 __all__ = [
     "BaseDetector",
@@ -18,5 +19,6 @@ __all__ = [
     "AICNNDetector",
     "AISecondaryDetector",
     "OpenCVForgeryDetector",
+    "PersonCountDetector",
     "AgeEstimationDetector",
 ]

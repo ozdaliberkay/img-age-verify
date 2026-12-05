@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+
+# Visual Studio / VB
+.vs/
+bin/
+obj/
+*.suo
+*.user
+UpgradeLog.htm
+UpgradeLog*.xml
+
+# Alternate / non-delivery trees and leftovers
+vb-snake-game/
+img-age-verify-teslim.zip
+*.zip

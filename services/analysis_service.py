@@ -14,6 +14,7 @@ from detectors import (
     MetadataAIDetector,
     ModelManager,
     OpenCVForgeryDetector,
+    PersonCountDetector,
     VerdictLevel,
 )
 from services.image_validator import ImageInfo
@@ -32,6 +33,7 @@ class ImageAnalysisService:
                 AICNNDetector(model_manager=model_manager),
                 AISecondaryDetector(model_manager=model_manager),
                 OpenCVForgeryDetector(),
+                PersonCountDetector(model_manager=model_manager),
                 AgeEstimationDetector(model_manager=model_manager),
             ]
 
@@ -45,7 +47,7 @@ class ImageAnalysisService:
 
     def analyze_image(self, image_bytes: bytes, image_info: ImageInfo) -> Dict[str, Any]:
         """Execute enabled detectors and return structured analysis payload."""
-        context = {"image_info": image_info.to_dict()}
+        context: Dict[str, Any] = {"image_info": image_info.to_dict()}
         results: List[DetectorResult] = []
 
         for detector in self._detectors:
@@ -63,6 +65,13 @@ class ImageAnalysisService:
                     verdict=VerdictLevel.UNAVAILABLE,
                     summary=f"Modül çalıştırılırken beklenmeyen hata oluştu: {exc}",
                 )
+            # Share person detections with downstream modules (e.g. US-6 age estimation).
+            if (
+                result.detector_id == "person_count_detector"
+                and result.status == DetectorStatus.COMPLETED
+            ):
+                context["person_count"] = result.details.get("person_count", 0)
+                context["person_detections"] = result.details.get("detections", [])
             results.append(result)
 
         overall = self._build_overall_summary(results)

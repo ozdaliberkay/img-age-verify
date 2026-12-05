@@ -22,7 +22,9 @@ def test_index_and_health():
     data = health.get_json()
     assert data["status"] == "ok"
     assert data["version"] == "0.1.0"
-    assert len(data["detectors"]) == 5
+    assert len(data["detectors"]) == 6
+    detector_ids = {d["id"] for d in data["detectors"]}
+    assert "person_count_detector" in detector_ids
 
 
 def test_analyze_valid_ai_png():
@@ -45,8 +47,14 @@ def test_analyze_valid_ai_png():
     assert payload["image"]["format"] == "PNG"
     assert payload["image"]["resolution"] == "80 × 60"
     assert payload["overall"]["verdict"] == "ai_detected"
-    assert payload["overall"]["active_detector_count"] == 1
     assert payload["overall"]["planned_detector_count"] == 4
+    # Metadata is always active; person count is COMPLETED when the model loads, else ERROR.
+    assert payload["overall"]["active_detector_count"] >= 1
+    person = next(r for r in payload["results"] if r["detector_id"] == "person_count_detector")
+    assert person["status"] in {"completed", "error"}
+    if person["status"] == "completed":
+        assert isinstance(person["details"]["person_count"], int)
+        assert person["details"]["person_count"] >= 0
 
 
 def test_analyze_invalid_file_returns_400():

@@ -1,4 +1,4 @@
-"""v0.2+ placeholder: Person detection/counting and per-person age estimation."""
+"""v0.2+ placeholder: Per-person age estimation (US-6); consumes US-5 person detections when available."""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ from detectors.model_manager import ModelManager
 
 
 class AgeEstimationDetector(BaseDetector):
-    """Detects number of people in the image and estimates age per person (scheduled for v0.2+)."""
+    """Estimates age per detected person (scheduled for v0.2+ / US-6)."""
 
     detector_id = "age_estimation_detector"
-    name = "Kişi Sayımı & Yaş Tahmini"
+    name = "Kişi Bazlı Yaş Tahmini"
     category = "face_age"
     version_target = "v0.2"
     enabled = True
@@ -21,6 +21,16 @@ class AgeEstimationDetector(BaseDetector):
         self.model_manager = model_manager or ModelManager()
 
     def analyze(self, image_bytes: bytes, context: Optional[Dict[str, Any]] = None) -> DetectorResult:
+        context = context or {}
+        upstream_count = context.get("person_count")
+        upstream_detections = context.get("person_detections") or []
+
+        findings = [
+            "US-5 kişi tespiti çıktısındaki bounding box'lar üzerinden her kişi için yaş tahmini üretilecektir."
+        ]
+        if upstream_count is not None:
+            findings.append(f"Upstream kişi sayısı (US-5): {upstream_count}")
+
         return DetectorResult(
             detector_id=self.detector_id,
             name=self.name,
@@ -29,9 +39,11 @@ class AgeEstimationDetector(BaseDetector):
             status=DetectorStatus.PLANNED,
             verdict=VerdictLevel.UNAVAILABLE,
             confidence=None,
-            summary="Bu modül v0.2+ sürümünde aktif edilecektir (görseldeki kişi sayısı ve her kişi için yaş tahmini).",
-            findings=[
-                "Yüz/kişi tespiti sonrası her tespit edilen kişi için ayrı yaş aralığı/tahmini üretilecektir."
-            ],
-            details={"detected_people": None, "ages": []},
+            summary="Bu modül v0.2+ sürümünde aktif edilecektir (her tespit edilen kişi için yaş tahmini).",
+            findings=findings,
+            details={
+                "detected_people": upstream_count,
+                "upstream_detections": upstream_detections,
+                "ages": [],
+            },
         )
