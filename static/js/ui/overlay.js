@@ -1,0 +1,94 @@
+// Draws person boxes (US-5) and face boxes with ages (US-6) on top of the preview image.
+
+const PERSON_COLOR = () => getComputedStyle(document.documentElement).getPropertyValue("--person").trim();
+const FACE_COLOR = () => getComputedStyle(document.documentElement).getPropertyValue("--face").trim();
+
+export class Overlay {
+    constructor(img, canvas) {
+        this.img = img;
+        this.canvas = canvas;
+        this.people = { person_boxes: [], faces: [] };
+        this.show = { persons: true, faces: true };
+        this.highlight = null;
+        new ResizeObserver(() => this.draw()).observe(img);
+    }
+
+    setData(people) {
+        this.people = people || { person_boxes: [], faces: [] };
+        this.highlight = null;
+        this.draw();
+    }
+
+    toggle(layer, visible) {
+        this.show[layer] = visible;
+        this.draw();
+    }
+
+    setHighlight(faceIndex) {
+        this.highlight = faceIndex;
+        this.draw();
+    }
+
+    draw() {
+        const { img, canvas } = this;
+        if (!img.naturalWidth) return;
+        const w = img.clientWidth;
+        const h = img.clientHeight;
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        canvas.style.width = `${w}px`;
+        canvas.style.height = `${h}px`;
+
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        const s = w / img.naturalWidth;
+
+        if (this.show.persons) {
+            (this.people.person_boxes || []).forEach((det, i) => {
+                this.#box(ctx, det.bbox, s, PERSON_COLOR(), `Kişi ${i + 1}`, [6, 4], 2);
+            });
+        }
+        if (this.show.faces) {
+            (this.people.faces || []).forEach((face, i) => {
+                const active = this.highlight === i;
+                this.#box(ctx, face.face_bbox, s, FACE_COLOR(), `~${face.age_estimate} yaş`, [], active ? 4 : 2.5, "below");
+            });
+        }
+    }
+
+    #box(ctx, bbox, s, color, label, dash, width, labelPos = "above") {
+        const [x1, y1, x2, y2] = bbox.map((v) => v * s);
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.setLineDash(dash);
+        ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+        ctx.setLineDash([]);
+
+        ctx.font = "600 12px Inter, system-ui, sans-serif";
+        const tw = ctx.measureText(label).width + 12;
+        // Person labels sit above the box, face labels below it, so the two never overlap.
+        const ly = labelPos === "below" ? y2 + 2 : y1 > 22 ? y1 - 22 : y1 + 2;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(x1, ly, tw, 20, 4);
+        ctx.fill();
+        ctx.fillStyle = "#111";
+        ctx.fillText(label, x1 + 6, ly + 14);
+        ctx.restore();
+    }
+}
+
+/** Paint a face thumbnail cropped from the preview image into a small canvas. */
+export function paintFaceThumb(canvas, img, bbox) {
+    const size = 112;
+    canvas.width = size;
+    canvas.height = size;
+    const [x1, y1, x2, y2] = bbox;
+    const side = Math.max(x2 - x1, y2 - y1) * 1.2;
+    const cx = (x1 + x2) / 2;
+    const cy = (y1 + y2) / 2;
+    canvas.getContext("2d").drawImage(img, cx - side / 2, cy - side / 2, side, side, 0, 0, size, size);
+}

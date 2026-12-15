@@ -184,10 +184,14 @@ def test_pipeline_shares_person_detections_with_age_module():
     )
 
     from detectors import AgeEstimationDetector
+    from tests.test_age_estimation import FakeAgeNet, FakeFaceNet
 
-    service = ImageAnalysisService(
-        detectors=[person_detector, AgeEstimationDetector(model_manager=manager)]
+    age_detector = AgeEstimationDetector(
+        model_manager=manager,
+        face_net_loader=lambda: FakeFaceNet([[(0.9, (0.0, 0.0, 0.15, 0.15))]]),
+        age_net_loader=lambda: FakeAgeNet(4),
     )
+    service = ImageAnalysisService(detectors=[person_detector, age_detector])
     image_info = ImageInfo(
         filename="crowd.png",
         image_format="PNG",
@@ -201,6 +205,9 @@ def test_pipeline_shares_person_detections_with_age_module():
     payload = service.analyze_image(_png_bytes(), image_info)
     age_result = next(r for r in payload["results"] if r["detector_id"] == "age_estimation_detector")
 
-    assert age_result["details"]["detected_people"] == 1
-    assert len(age_result["details"]["upstream_detections"]) == 1
+    assert age_result["status"] == "completed"
+    assert age_result["details"]["person_count"] == 1
+    assert age_result["details"]["ages"][0]["person_index"] == 1
+    assert payload["people"]["person_count"] == 1
+    assert len(payload["people"]["faces"]) == 1
     manager.clear()

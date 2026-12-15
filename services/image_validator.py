@@ -85,7 +85,8 @@ def validate_and_extract_image_info(
     try:
         with Image.open(io.BytesIO(file_bytes)) as img:
             img.verify()
-    except (UnidentifiedImageError, OSError, SyntaxError) as exc:
+    # ImportError: ultralytics patches Image.open and may try to import optional HEIF plugins on failure.
+    except (UnidentifiedImageError, OSError, SyntaxError, ImportError) as exc:
         raise ImageValidationError("Dosya bozuk veya geçerli bir görsel formatında değil.") from exc
 
     # Step 2: Re-open and decode pixel data to catch truncated files & extract properties
@@ -104,7 +105,7 @@ def validate_and_extract_image_info(
             mime_type = Image.MIME.get(detected_format, "application/octet-stream")
     except ImageValidationError:
         raise
-    except (UnidentifiedImageError, OSError, SyntaxError, ValueError) as exc:
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError, ImportError) as exc:
         raise ImageValidationError("Görsel içeriği okunamadı; dosya bozuk veya eksik olabilir.") from exc
 
     return ImageInfo(

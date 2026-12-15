@@ -1,7 +1,8 @@
-"""Orchestration service that runs all registered detectors on an uploaded image."""
+"""Orchestration service (business layer) that runs the detector pipeline on an uploaded image."""
 
 from __future__ import annotations
 
+import time
 from typing import Any, Dict, List, Optional
 
 from detectors import (
@@ -11,6 +12,7 @@ from detectors import (
     BaseDetector,
     DetectorResult,
     DetectorStatus,
+    FrequencyAIDetector,
     MetadataAIDetector,
     ModelManager,
     OpenCVForgeryDetector,
@@ -18,92 +20,97 @@ from detectors import (
     VerdictLevel,
 )
 from services.image_validator import ImageInfo
+from services.verdict_engine import VerdictEngine
+
+
+def default_detectors(model_manager: Optional[ModelManager] = None) -> List[BaseDetector]:
+    """Default pipeline. Order matters: person detection runs before age estimation."""
+    manager = model_manager or ModelManager()
+    return [
+        MetadataAIDetector(),
+        AICNNDetector(model_manager=manager),
+        AISecondaryDetector(model_manager=manager),
+        FrequencyAIDetector(),
+        OpenCVForgeryDetector(),
+        PersonCountDetector(model_manager=manager),
+        AgeEstimationDetector(model_manager=manager),
+    ]
 
 
 class ImageAnalysisService:
-    """Runs active and planned detectors and aggregates results for the API/UI."""
+    """Runs every enabled detector, shares context between them and aggregates the results."""
 
-    def __init__(self, detectors: Optional[List[BaseDetector]] = None) -> None:
-        if detectors is not None:
-            self._detectors = detectors
-        else:
-            model_manager = ModelManager()
-            self._detectors = [
-                MetadataAIDetector(),
-                AICNNDetector(model_manager=model_manager),
-                AISecondaryDetector(model_manager=model_manager),
-                OpenCVForgeryDetector(),
-                PersonCountDetector(model_manager=model_manager),
-                AgeEstimationDetector(model_manager=model_manager),
-            ]
+    def __init__(
+        self,
+        detectors: Optional[List[BaseDetector]] = None,
+        verdict_engine: Optional[VerdictEngine] = None,
+    ) -> None:
+        self._detectors = detectors if detectors is not None else default_detectors()
+        self._verdict_engine = verdict_engine or VerdictEngine()
 
     @property
     def detectors(self) -> List[BaseDetector]:
         return list(self._detectors)
 
     def register_detector(self, detector: BaseDetector) -> None:
-        """Register an additional detector without modifying existing pipeline code."""
+        """Register an additional detector without modifying existing pipeline code (Open/Closed)."""
         self._detectors.append(detector)
 
     def analyze_image(self, image_bytes: bytes, image_info: ImageInfo) -> Dict[str, Any]:
-        """Execute enabled detectors and return structured analysis payload."""
+        """Execute enabled detectors and return the structured analysis payload."""
         context: Dict[str, Any] = {"image_info": image_info.to_dict()}
         results: List[DetectorResult] = []
 
         for detector in self._detectors:
             if not detector.enabled:
                 continue
-            try:
-                result = detector.analyze(image_bytes, context=context)
-            except Exception as exc:
-                result = DetectorResult(
-                    detector_id=detector.detector_id,
-                    name=detector.name,
-                    category=detector.category,
-                    version_target=detector.version_target,
-                    status=DetectorStatus.ERROR,
-                    verdict=VerdictLevel.UNAVAILABLE,
-                    summary=f"Modül çalıştırılırken beklenmeyen hata oluştu: {exc}",
-                )
-            # Share person detections with downstream modules (e.g. US-6 age estimation).
-            if (
-                result.detector_id == "person_count_detector"
-                and result.status == DetectorStatus.COMPLETED
-            ):
-                context["person_count"] = result.details.get("person_count", 0)
-                context["person_detections"] = result.details.get("detections", [])
+            started = time.perf_counter()
+            result = self._run_safely(detector, image_bytes, context)
+            result.details.setdefault("elapsed_ms", round((time.perf_counter() - started) * 1000, 1))
+            detector.publish(result, context)
             results.append(result)
-
-        overall = self._build_overall_summary(results)
 
         return {
             "image": image_info.to_dict(),
-            "overall": overall,
+            "overall": self._build_overall_summary(results),
+            "people": self._people_summary(results),
             "results": [r.to_dict() for r in results],
         }
 
     @staticmethod
-    def _build_overall_summary(results: List[DetectorResult]) -> Dict[str, Any]:
-        active_results = [r for r in results if r.status == DetectorStatus.COMPLETED]
-        planned_count = sum(1 for r in results if r.status == DetectorStatus.PLANNED)
+    def _run_safely(detector: BaseDetector, image_bytes: bytes, context: Dict[str, Any]) -> DetectorResult:
+        try:
+            return detector.analyze(image_bytes, context=context)
+        except Exception as exc:  # one faulty module must never break the whole analysis
+            return detector.error_result(f"Modül çalıştırılırken beklenmeyen hata oluştu: {exc}")
 
-        if any(r.verdict == VerdictLevel.AI_DETECTED for r in active_results):
-            verdict = VerdictLevel.AI_DETECTED.value
-            label = "AI Üretimi İzi Tespit Edildi"
-            description = "Aktif v0.1 metadata taraması, görselde yapay zeka üretimine işaret eden etiket/parametreler buldu."
-        elif any(r.verdict == VerdictLevel.SUSPICIOUS for r in active_results):
-            verdict = VerdictLevel.SUSPICIOUS.value
-            label = "Şüpheli Bulgular Var"
-            description = "Metadata içinde kısmi üretim izleri bulundu. Derin AI ve OpenCV doğrulamaları v0.2 ile eklenecektir."
-        else:
-            verdict = VerdictLevel.CLEAN.value
-            label = "Metadata Açısından Temiz"
-            description = "v0.1 metadata taramasında doğrudan AI izi bulunmadı. Görsel piksel/frekans analizi v0.2 ile aktif olacaktır."
+    def _build_overall_summary(self, results: List[DetectorResult]) -> Dict[str, Any]:
+        overall = self._verdict_engine.combine(results)
+        overall.update(
+            {
+                "active_detector_count": sum(1 for r in results if r.status == DetectorStatus.COMPLETED),
+                "planned_detector_count": sum(1 for r in results if r.status == DetectorStatus.PLANNED),
+                "not_ready_detector_count": sum(1 for r in results if r.status == DetectorStatus.NOT_READY),
+                "error_detector_count": sum(1 for r in results if r.status == DetectorStatus.ERROR),
+            }
+        )
+        return overall
 
+    @staticmethod
+    def _people_summary(results: List[DetectorResult]) -> Dict[str, Any]:
+        """Merge US-5 and US-6 outputs into one block the UI can draw directly."""
+        by_id = {r.detector_id: r for r in results}
+        person = by_id.get("person_count_detector")
+        age = by_id.get("age_estimation_detector")
+        person_ok = person is not None and person.status == DetectorStatus.COMPLETED
+        age_ok = age is not None and age.status == DetectorStatus.COMPLETED
         return {
-            "verdict": verdict,
-            "label": label,
-            "description": description,
-            "active_detector_count": len(active_results),
-            "planned_detector_count": planned_count,
+            "person_count": person.details.get("person_count") if person_ok else None,
+            "person_boxes": person.details.get("detections", []) if person_ok else [],
+            "faces": age.details.get("ages", []) if age_ok else [],
+            "minor_count": age.details.get("minor_count") if age_ok else None,
+            "age_available": age_ok,
         }
+
+
+__all__ = ["ImageAnalysisService", "default_detectors", "VerdictLevel"]

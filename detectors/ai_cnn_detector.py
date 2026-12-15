@@ -1,37 +1,18 @@
-"""v0.2+ placeholder: Deep learning (CNN) AI-generated image detector."""
+"""US-3 / Algorithm 1: CNN-based AI-generated image detector."""
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
-
-from detectors.base import BaseDetector, DetectorResult, DetectorStatus, VerdictLevel
-from detectors.model_manager import ModelManager
+from config import Config
+from detectors.torch_classifier_detector import TorchClassifierDetector
 
 
-class AICNNDetector(BaseDetector):
-    """CNN-based AI forgery detector (scheduled for v0.2)."""
+class AICNNDetector(TorchClassifierDetector):
+    """Convolutional network that learns local texture and upsampling artifacts of generators."""
 
     detector_id = "ai_cnn_detector"
-    name = "Derin Öğrenme (CNN) Sahtecilik Tespiti"
-    category = "ai_detection"
-    version_target = "v0.2"
-    enabled = True
+    name = "Derin Öğrenme (CNN) ile AI Sahtecilik Tespiti"
+    arch = "cnn"
+    algorithm_label = "CNN"
 
-    def __init__(self, model_manager: Optional[ModelManager] = None) -> None:
-        self.model_manager = model_manager or ModelManager()
-
-    def analyze(self, image_bytes: bytes, context: Optional[Dict[str, Any]] = None) -> DetectorResult:
-        return DetectorResult(
-            detector_id=self.detector_id,
-            name=self.name,
-            category=self.category,
-            version_target=self.version_target,
-            status=DetectorStatus.PLANNED,
-            verdict=VerdictLevel.UNAVAILABLE,
-            confidence=None,
-            summary="Bu modül v0.2 sürümünde aktif edilecektir (Singleton ModelManager ile CNN tabanlı analiz).",
-            findings=[
-                "Ağır CNN modeli ilk çağrıda ModelManager üzerinden tek seferlik yüklenecek ve önbelleklenecektir."
-            ],
-            details={"model_cached": self.model_manager.is_loaded("ai_cnn_model")},
-        )
+    def default_weights_path(self) -> str:
+        return Config.AI_CNN_WEIGHTS

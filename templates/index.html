@@ -1,120 +1,141 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="tr" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark light">
     <title>{{ app_name }} · v{{ app_version }}</title>
+    <!-- Design system: Google Material Design 3 tokens (style.css) + Material Symbols icons.
+         Fonts are served locally (static/vendor/fonts) so the app also works offline. -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
-    <div class="app-shell">
-        <header class="top-bar">
-            <div class="brand">
-                <div class="brand-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-                        <circle cx="12" cy="11" r="3"/>
-                    </svg>
-                </div>
+    <a class="skip-link" href="#main">İçeriğe geç</a>
+
+    <header class="top-app-bar">
+        <div class="brand">
+            <span class="brand-mark" aria-hidden="true"><span class="msr">verified_user</span></span>
+            <div>
+                <h1>{{ app_name }}</h1>
+                <p class="subtitle">AI sahtecilik analizi · kişi tespiti · yaş tahmini</p>
+            </div>
+        </div>
+        <div class="bar-actions">
+            <span id="healthChip" class="chip chip-outline" title="Sunucu durumu">
+                <span class="dot"></span><span id="healthText">Bağlanıyor…</span>
+            </span>
+            <span class="chip chip-tonal">v{{ app_version }}</span>
+            <button type="button" id="themeToggle" class="icon-btn" aria-label="Açık/koyu temayı değiştir">
+                <span class="msr" aria-hidden="true">dark_mode</span>
+            </button>
+        </div>
+    </header>
+
+    <main id="main" class="page">
+        <!-- 1. Upload -->
+        <section id="uploadView" class="upload-view" aria-labelledby="uploadTitle">
+            <div id="dropZone" class="drop-zone" tabindex="0" role="button"
+                 aria-describedby="uploadHint" aria-label="Görsel yükle: tıklayın, sürükleyip bırakın veya yapıştırın">
+                <input type="file" id="fileInput" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.tiff,image/*" hidden>
+                <span class="drop-icon msr" aria-hidden="true">add_photo_alternate</span>
+                <h2 id="uploadTitle">Analiz edilecek görseli bırakın</h2>
+                <p id="uploadHint">PNG, JPG, GIF, WEBP, BMP, TIFF · en fazla 16 MB · <kbd>Ctrl</kbd>+<kbd>V</kbd> ile yapıştırabilirsiniz</p>
+                <button type="button" id="selectFileBtn" class="btn btn-filled">
+                    <span class="msr" aria-hidden="true">upload</span> Dosya seç
+                </button>
+            </div>
+
+            <ul class="feature-row" aria-label="Yapılan analizler">
+                <li><span class="msr">neurology</span><div><strong>AI sahtecilik</strong><span>CNN · Bi-LSTM · FFT</span></div></li>
+                <li><span class="msr">sell</span><div><strong>Dosya etiketleri</strong><span>EXIF · XMP · C2PA</span></div></li>
+                <li><span class="msr">groups</span><div><strong>Kişi sayısı</strong><span>YOLOv8</span></div></li>
+                <li><span class="msr">face</span><div><strong>Yaş tahmini</strong><span>Yüz başına</span></div></li>
+            </ul>
+        </section>
+
+        <!-- 2. Loading -->
+        <section id="loadingView" class="loading-view hidden" aria-live="polite">
+            <div class="progress-track"><div class="progress-indeterminate"></div></div>
+            <ol class="steps" id="loadingSteps">
+                <li data-step="0">Dosya doğrulanıyor</li>
+                <li data-step="1">Metadata ve AI izleri taranıyor</li>
+                <li data-step="2">CNN, LSTM ve frekans analizi</li>
+                <li data-step="3">Kişiler tespit ediliyor</li>
+                <li data-step="4">Yaşlar tahmin ediliyor</li>
+            </ol>
+        </section>
+
+        <!-- 3. Results -->
+        <section id="resultsView" class="results hidden" aria-label="Analiz sonuçları">
+            <div class="results-toolbar">
                 <div>
-                    <h1>{{ app_name }}</h1>
-                    <p class="subtitle">Modüler Görsel Doğrulama, Sahtecilik Analizi &amp; Yaş Tahmini</p>
+                    <h2 class="toolbar-title" id="resultFilename">-</h2>
+                    <p class="toolbar-sub" id="resultMeta">-</p>
+                </div>
+                <div class="toolbar-actions">
+                    <button type="button" id="downloadBtn" class="btn btn-outlined">
+                        <span class="msr" aria-hidden="true">download</span> JSON rapor
+                    </button>
+                    <button type="button" id="resetBtn" class="btn btn-tonal">
+                        <span class="msr" aria-hidden="true">restart_alt</span> Yeni görsel
+                    </button>
                 </div>
             </div>
-            <span class="version-pill">v{{ app_version }}</span>
-        </header>
 
-        <main class="main-content">
-            <!-- Upload Section -->
-            <section class="card upload-card">
-                <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Görsel yükleme alanı">
-                    <input type="file" id="fileInput" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.tiff" hidden>
-                    <div class="drop-zone-inner">
-                        <div class="upload-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                                <polyline points="17 8 12 3 7 8"/>
-                                <line x1="12" y1="3" x2="12" y2="15"/>
+            <div class="results-grid">
+                <!-- Left: image viewer -->
+                <div class="card viewer-card">
+                    <div class="viewer" id="viewer">
+                        <img id="previewImage" alt="Yüklenen görsel">
+                        <canvas id="overlayCanvas" aria-hidden="true"></canvas>
+                    </div>
+                    <div class="viewer-controls" role="group" aria-label="Görsel üzerindeki katmanlar">
+                        <label class="filter-chip"><input type="checkbox" id="togglePersons" checked><span class="msr">person</span>Kişi kutuları</label>
+                        <label class="filter-chip"><input type="checkbox" id="toggleFaces" checked><span class="msr">face</span>Yüzler &amp; yaş</label>
+                    </div>
+                    <dl class="info-grid" id="infoGrid"></dl>
+                </div>
+
+                <!-- Right: verdict + tabs -->
+                <div class="results-main">
+                    <div class="card verdict-card" id="verdictCard">
+                        <div class="gauge" id="gauge" role="img" aria-label="AI olasılığı">
+                            <svg viewBox="0 0 120 120" aria-hidden="true">
+                                <circle class="gauge-track" cx="60" cy="60" r="52"/>
+                                <circle class="gauge-value" id="gaugeValue" cx="60" cy="60" r="52"/>
                             </svg>
+                            <div class="gauge-label"><strong id="gaugeText">–</strong><span>AI olasılığı</span></div>
                         </div>
-                        <h2>Görseli sürükleyip bırakın veya seçin</h2>
-                        <p>Desteklenen formatlar: <strong>PNG, JPG, JPEG, GIF, WEBP, BMP, TIFF</strong> (Maks. 16 MB)</p>
-                        <button type="button" id="selectFileBtn" class="btn-primary">Dosya Seç</button>
+                        <div class="verdict-text">
+                            <span id="verdictBadge" class="badge">-</span>
+                            <h3 id="verdictTitle">-</h3>
+                            <p id="verdictDescription">-</p>
+                            <div class="stat-row" id="statRow"></div>
+                        </div>
+                    </div>
+
+                    <div class="card tabs-card">
+                        <div class="tabs" role="tablist" aria-label="Sonuç bölümleri">
+                            <button role="tab" id="tab-people" aria-controls="panel-people" aria-selected="true"><span class="msr">groups</span>Kişiler &amp; yaş</button>
+                            <button role="tab" id="tab-ai" aria-controls="panel-ai" aria-selected="false" tabindex="-1"><span class="msr">neurology</span>AI sahtecilik</button>
+                            <button role="tab" id="tab-meta" aria-controls="panel-meta" aria-selected="false" tabindex="-1"><span class="msr">sell</span>Metadata</button>
+                            <button role="tab" id="tab-all" aria-controls="panel-all" aria-selected="false" tabindex="-1"><span class="msr">list</span>Tüm modüller</button>
+                        </div>
+                        <div role="tabpanel" id="panel-people" aria-labelledby="tab-people" class="tab-panel"></div>
+                        <div role="tabpanel" id="panel-ai" aria-labelledby="tab-ai" class="tab-panel" hidden></div>
+                        <div role="tabpanel" id="panel-meta" aria-labelledby="tab-meta" class="tab-panel" hidden></div>
+                        <div role="tabpanel" id="panel-all" aria-labelledby="tab-all" class="tab-panel" hidden></div>
                     </div>
                 </div>
+            </div>
+        </section>
+    </main>
 
-                <div id="errorAlert" class="alert alert-error hidden" role="alert">
-                    <span class="alert-title">Hata:</span>
-                    <span id="errorMessage"></span>
-                </div>
-
-                <div id="loadingState" class="loading-state hidden">
-                    <div class="spinner" aria-hidden="true"></div>
-                    <span>Görsel doğrulanıyor ve analiz ediliyor...</span>
-                </div>
-            </section>
-
-            <!-- Results Workspace (Hidden until first analysis) -->
-            <section id="resultsWorkspace" class="workspace-grid hidden">
-                <!-- Left: Preview & Basic Info -->
-                <aside class="card preview-card">
-                    <div class="card-header">
-                        <h3>Görsel Önizleme</h3>
-                        <button type="button" id="resetBtn" class="btn-ghost">Yeni Görsel</button>
-                    </div>
-                    <div class="preview-frame">
-                        <img id="previewImage" src="" alt="Yüklenen görsel önizlemesi">
-                    </div>
-
-                    <div class="info-grid">
-                        <div class="info-item">
-                            <span class="info-label">Dosya Adı</span>
-                            <span id="infoFilename" class="info-value">-</span>
-                        </div>
-                        <div class="info-item">
-                            <span class="info-label">Format</span>
-                            <span id="infoFormat" class="info-value">-</span>
-                        </div>
-                        <div class="info-item">
-                            <span class="info-label">Boyut</span>
-                            <span id="infoSize" class="info-value">-</span>
-                        </div>
-                        <div class="info-item">
-                            <span class="info-label">Çözünürlük</span>
-                            <span id="infoResolution" class="info-value">-</span>
-                        </div>
-                        <div class="info-item">
-                            <span class="info-label">Renk Modu</span>
-                            <span id="infoMode" class="info-value">-</span>
-                        </div>
-                        <div class="info-item">
-                            <span class="info-label">Animasyon</span>
-                            <span id="infoAnimated" class="info-value">-</span>
-                        </div>
-                    </div>
-                </aside>
-
-                <!-- Right: Analysis Results -->
-                <div class="results-column">
-                    <div id="overallBanner" class="card overall-banner">
-                        <div class="overall-header">
-                            <span id="overallBadge" class="status-badge">Durum</span>
-                            <span id="overallCounts" class="overall-counts"></span>
-                        </div>
-                        <h2 id="overallTitle">-</h2>
-                        <p id="overallDescription">-</p>
-                    </div>
-
-                    <div class="section-label">Aktif Analiz Modülleri (v0.1)</div>
-                    <div id="activeCards" class="detector-list"></div>
-
-                    <div class="section-label">Planlanan Modüller (v0.2+ Yol Haritası)</div>
-                    <div id="plannedCards" class="detector-list planned-grid"></div>
-                </div>
-            </section>
-        </main>
+    <div id="snackbar" class="snackbar" role="alert" aria-live="assertive" hidden>
+        <span class="msr" aria-hidden="true">error</span><span id="snackbarText"></span>
+        <button type="button" id="snackbarClose" class="icon-btn" aria-label="Kapat"><span class="msr">close</span></button>
     </div>
 
-    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script type="module" src="{{ url_for('static', filename='js/main.js') }}"></script>
 </body>
 </html>

@@ -1,220 +1,211 @@
-(() => {
-    const dropZone = document.getElementById("dropZone");
-    const fileInput = document.getElementById("fileInput");
-    const selectFileBtn = document.getElementById("selectFileBtn");
-    const resetBtn = document.getElementById("resetBtn");
+// Controller: wires user events to the API and the render functions.
 
-    const errorAlert = document.getElementById("errorAlert");
-    const errorMessage = document.getElementById("errorMessage");
-    const loadingState = document.getElementById("loadingState");
-    const resultsWorkspace = document.getElementById("resultsWorkspace");
+import { analyzeImage, fetchHealth } from "./api.js";
+import { $ } from "./ui/dom.js";
+import { Overlay, paintFaceThumb } from "./ui/overlay.js";
+import { renderAI, renderAll, renderHeader, renderMetadata, renderPeople, renderVerdict } from "./ui/render.js";
 
-    const previewImage = document.getElementById("previewImage");
-    const infoFilename = document.getElementById("infoFilename");
-    const infoFormat = document.getElementById("infoFormat");
-    const infoSize = document.getElementById("infoSize");
-    const infoResolution = document.getElementById("infoResolution");
-    const infoMode = document.getElementById("infoMode");
-    const infoAnimated = document.getElementById("infoAnimated");
+const views = { upload: $("uploadView"), loading: $("loadingView"), results: $("resultsView") };
+const preview = $("previewImage");
+const overlay = new Overlay(preview, $("overlayCanvas"));
+const state = { objectUrl: null, payload: null, stepTimer: null };
 
-    const overallBanner = document.getElementById("overallBanner");
-    const overallBadge = document.getElementById("overallBadge");
-    const overallCounts = document.getElementById("overallCounts");
-    const overallTitle = document.getElementById("overallTitle");
-    const overallDescription = document.getElementById("overallDescription");
+function showView(name) {
+    Object.entries(views).forEach(([key, el]) => el.classList.toggle("hidden", key !== name));
+}
 
-    const activeCards = document.getElementById("activeCards");
-    const plannedCards = document.getElementById("plannedCards");
+// ------------------------------------------------------------------ snackbar
+function toast(message) {
+    $("snackbarText").textContent = message;
+    $("snackbar").hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => ($("snackbar").hidden = true), 7000);
+}
+$("snackbarClose").addEventListener("click", () => ($("snackbar").hidden = true));
 
-    let currentObjectUrl = null;
-
-    const VERDICT_LABELS = {
-        ai_detected: "AI İzi Tespit Edildi",
-        suspicious: "Şüpheli",
-        clean: "Temiz",
-        unavailable: "Planlı",
+// ------------------------------------------------------------------ loading steps (visual feedback while the server works)
+function startSteps() {
+    const items = [...document.querySelectorAll("#loadingSteps li")];
+    let i = 0;
+    const tick = () => {
+        items.forEach((li, idx) => {
+            li.classList.toggle("is-done", idx < i);
+            li.classList.toggle("is-active", idx === i);
+        });
+        if (i < items.length - 1) i += 1;
     };
+    tick();
+    state.stepTimer = setInterval(tick, 900);
+}
+function stopSteps() {
+    clearInterval(state.stepTimer);
+}
 
-    function showError(msg) {
-        errorMessage.textContent = msg;
-        errorAlert.classList.remove("hidden");
+// ------------------------------------------------------------------ analysis flow
+async function handleFile(file) {
+    if (!file) return;
+    if (file.size > 16 * 1024 * 1024) {
+        toast("Dosya 16 MB sınırını aşıyor.");
+        return;
     }
-
-    function clearError() {
-        errorMessage.textContent = "";
-        errorAlert.classList.add("hidden");
+    showView("loading");
+    startSteps();
+    try {
+        const payload = await analyzeImage(file);
+        if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
+        state.objectUrl = URL.createObjectURL(file);
+        state.payload = payload;
+        await loadPreview(state.objectUrl);
+        render(payload);
+        showView("results");
+        overlay.draw();
+    } catch (err) {
+        showView("upload");
+        toast(err.message);
+    } finally {
+        stopSteps();
+        $("fileInput").value = "";
     }
+}
 
-    function setLoading(isLoading) {
-        loadingState.classList.toggle("hidden", !isLoading);
-    }
+function loadPreview(url) {
+    return new Promise((resolve) => {
+        preview.onload = resolve;
+        preview.onerror = resolve; // e.g. TIFF is not displayable in most browsers; results still render
+        preview.src = url;
+    });
+}
 
-    function escapeHtml(value) {
-        const div = document.createElement("div");
-        div.textContent = String(value ?? "");
-        return div.innerHTML;
-    }
+function render(payload) {
+    const { image, overall, people, results } = payload;
+    renderHeader(image);
+    renderVerdict(overall, people);
+    renderPeople(people, results);
+    renderAI(overall, results);
+    renderMetadata(results);
+    renderAll(results);
+    overlay.setData(people);
+    paintThumbnails(people.faces || []);
+    selectTab($("tab-people"));
+}
 
-    function renderImageInfo(image) {
-        infoFilename.textContent = image.filename;
-        infoFormat.textContent = image.format;
-        infoSize.textContent = image.file_size_human;
-        infoResolution.textContent = image.resolution;
-        infoMode.textContent = image.mode;
-        infoAnimated.textContent = image.is_animated ? `Evet (${image.frame_count} kare)` : "Hayır";
-    }
+function paintThumbnails(faces) {
+    if (!preview.naturalWidth) return;
+    document.querySelectorAll("canvas[data-thumb]").forEach((c) => {
+        paintFaceThumb(c, preview, faces[Number(c.dataset.thumb)].face_bbox);
+    });
+}
 
-    function renderOverall(overall) {
-        overallBanner.className = `card overall-banner verdict-${overall.verdict}`;
-        overallBadge.className = `status-badge badge-${overall.verdict}`;
-        overallBadge.textContent = VERDICT_LABELS[overall.verdict] || overall.verdict;
-        overallCounts.textContent = `${overall.active_detector_count} aktif · ${overall.planned_detector_count} planlı modül`;
-        overallTitle.textContent = overall.label;
-        overallDescription.textContent = overall.description;
-    }
+// Highlight a face on the image when its card is hovered / focused.
+$("panel-people").addEventListener("pointerover", (e) => highlightFrom(e.target));
+$("panel-people").addEventListener("focusin", (e) => highlightFrom(e.target));
+$("panel-people").addEventListener("pointerleave", () => overlay.setHighlight(null));
+function highlightFrom(target) {
+    const card = target.closest?.(".person-card");
+    overlay.setHighlight(card ? Number(card.dataset.face) : null);
+}
 
-    function buildDetectorCard(item) {
-        const isPlanned = item.status === "planned";
-        const badgeClass = isPlanned ? "badge-planned" : `badge-${item.verdict}`;
-        const badgeText = isPlanned
-            ? `${item.version_target} Planlı`
-            : VERDICT_LABELS[item.verdict] || item.verdict;
+// ------------------------------------------------------------------ tabs (WAI-ARIA pattern, arrow-key navigation)
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+function selectTab(tab) {
+    tabs.forEach((t) => {
+        const selected = t === tab;
+        t.setAttribute("aria-selected", String(selected));
+        t.tabIndex = selected ? 0 : -1;
+        $(t.getAttribute("aria-controls")).hidden = !selected;
+    });
+}
+tabs.forEach((tab, i) => {
+    tab.addEventListener("click", () => selectTab(tab));
+    tab.addEventListener("keydown", (e) => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (!step) return;
+        const next = tabs[(i + step + tabs.length) % tabs.length];
+        next.focus();
+        selectTab(next);
+    });
+});
 
-        const findingsHtml = (item.findings || [])
-            .map((f) => `<li>${escapeHtml(f)}</li>`)
-            .join("");
-
-        let metadataDetailsHtml = "";
-        const extracted = item.details && item.details.extracted_fields;
-        if (!isPlanned && extracted && Object.keys(extracted).length > 0) {
-            const rows = Object.entries(extracted)
-                .map(
-                    ([k, v]) =>
-                        `<tr><th>${escapeHtml(k)}</th><td>${escapeHtml(v)}</td></tr>`
-                )
-                .join("");
-            metadataDetailsHtml = `
-                <details class="metadata-details">
-                    <summary>Okunan Metadata Alanları (${Object.keys(extracted).length})</summary>
-                    <table class="metadata-table">
-                        <tbody>${rows}</tbody>
-                    </table>
-                </details>
-            `;
-        }
-
-        const confidenceText =
-            typeof item.confidence === "number"
-                ? ` · Güven Skoru: %${Math.round(item.confidence * 100)}`
-                : "";
-
-        return `
-            <article class="detector-card ${isPlanned ? "is-planned" : ""}">
-                <div class="detector-top">
-                    <div>
-                        <h4 class="detector-title">${escapeHtml(item.name)}</h4>
-                        <div class="detector-meta">Hedef: ${escapeHtml(item.version_target)}${confidenceText}</div>
-                    </div>
-                    <span class="status-badge ${badgeClass}">${escapeHtml(badgeText)}</span>
-                </div>
-                <p class="detector-summary">${escapeHtml(item.summary)}</p>
-                ${findingsHtml ? `<ul class="findings-list">${findingsHtml}</ul>` : ""}
-                ${metadataDetailsHtml}
-            </article>
-        `;
-    }
-
-    function renderResults(payload) {
-        renderImageInfo(payload.image);
-        renderOverall(payload.overall);
-
-        const active = payload.results.filter((r) => r.status !== "planned");
-        const planned = payload.results.filter((r) => r.status === "planned");
-
-        activeCards.innerHTML = active.map(buildDetectorCard).join("");
-        plannedCards.innerHTML = planned.map(buildDetectorCard).join("");
-
-        resultsWorkspace.classList.remove("hidden");
-    }
-
-    async function handleFileUpload(file) {
-        if (!file) return;
-
-        clearError();
-        setLoading(true);
-
-        if (currentObjectUrl) {
-            URL.revokeObjectURL(currentObjectUrl);
-        }
-        currentObjectUrl = URL.createObjectURL(file);
-        previewImage.src = currentObjectUrl;
-
-        const formData = new FormData();
-        formData.append("image", file);
-
-        try {
-            const response = await fetch("/api/analyze", {
-                method: "POST",
-                body: formData,
-            });
-            const data = await response.json();
-
-            if (!response.ok) {
-                resultsWorkspace.classList.add("hidden");
-                showError(data.error || "Görsel analiz edilirken bir hata oluştu.");
-                return;
-            }
-
-            renderResults(data);
-        } catch (err) {
-            resultsWorkspace.classList.add("hidden");
-            showError("Sunucuya bağlanılamadı. Lütfen uygulamanın çalıştığından emin olun.");
-        } finally {
-            setLoading(false);
-        }
-    }
-
-    selectFileBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
+// ------------------------------------------------------------------ upload interactions
+const dropZone = $("dropZone");
+const fileInput = $("fileInput");
+$("selectFileBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    fileInput.click();
+});
+dropZone.addEventListener("click", () => fileInput.click());
+dropZone.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
         fileInput.click();
-    });
-
-    dropZone.addEventListener("click", () => fileInput.click());
-
-    dropZone.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            fileInput.click();
-        }
-    });
-
-    fileInput.addEventListener("change", () => {
-        if (fileInput.files && fileInput.files[0]) {
-            handleFileUpload(fileInput.files[0]);
-        }
-    });
-
-    dropZone.addEventListener("dragover", (e) => {
+    }
+});
+fileInput.addEventListener("change", () => handleFile(fileInput.files?.[0]));
+["dragenter", "dragover"].forEach((ev) =>
+    dropZone.addEventListener(ev, (e) => {
         e.preventDefault();
         dropZone.classList.add("drag-over");
-    });
+    })
+);
+["dragleave", "drop"].forEach((ev) => dropZone.addEventListener(ev, () => dropZone.classList.remove("drag-over")));
+dropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    handleFile(e.dataTransfer?.files?.[0]);
+});
+document.addEventListener("paste", (e) => {
+    const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith("image/"));
+    if (file && views.loading.classList.contains("hidden")) handleFile(file);
+});
 
-    dropZone.addEventListener("dragleave", () => {
-        dropZone.classList.remove("drag-over");
-    });
+$("togglePersons").addEventListener("change", (e) => overlay.toggle("persons", e.target.checked));
+$("toggleFaces").addEventListener("change", (e) => overlay.toggle("faces", e.target.checked));
 
-    dropZone.addEventListener("drop", (e) => {
-        e.preventDefault();
-        dropZone.classList.remove("drag-over");
-        const droppedFile = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-        if (droppedFile) {
-            handleFileUpload(droppedFile);
-        }
-    });
+$("resetBtn").addEventListener("click", () => {
+    state.payload = null;
+    showView("upload");
+    dropZone.focus();
+});
 
-    resetBtn.addEventListener("click", () => {
-        fileInput.value = "";
-        clearError();
-        resultsWorkspace.classList.add("hidden");
+$("downloadBtn").addEventListener("click", () => {
+    if (!state.payload) return;
+    const slim = structuredClone(state.payload);
+    slim.results.forEach((r) => delete r.details?.spectrum_image); // keep the report small
+    const blob = new Blob([JSON.stringify(slim, null, 2)], { type: "application/json" });
+    const a = Object.assign(document.createElement("a"), {
+        href: URL.createObjectURL(blob),
+        download: `${slim.image.filename.replace(/\.[^.]+$/, "")}-analiz.json`,
     });
-})();
+    a.click();
+    URL.revokeObjectURL(a.href);
+});
+
+// ------------------------------------------------------------------ theme + health
+const root = document.documentElement;
+function applyTheme(theme) {
+    root.dataset.theme = theme;
+    $("themeToggle").querySelector(".msr").textContent = theme === "dark" ? "light_mode" : "dark_mode";
+    try {
+        localStorage.setItem("theme", theme);
+    } catch {
+        /* storage unavailable */
+    }
+    overlay.draw();
+}
+let savedTheme = null;
+try {
+    savedTheme = localStorage.getItem("theme");
+} catch {
+    /* storage unavailable */
+}
+applyTheme(savedTheme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
+$("themeToggle").addEventListener("click", () => applyTheme(root.dataset.theme === "dark" ? "light" : "dark"));
+
+fetchHealth()
+    .then((h) => {
+        $("healthChip").classList.add("is-ok");
+        $("healthText").textContent = `${h.detectors.length} modül hazır`;
+    })
+    .catch(() => {
+        $("healthChip").classList.add("is-bad");
+        $("healthText").textContent = "Sunucu yok";
+    });

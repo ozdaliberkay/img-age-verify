@@ -4,19 +4,46 @@ from __future__ import annotations
 
 import os
 
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _env_float(name: str, default: float) -> float:
+    return float(os.environ.get(name, default))
+
 
 class Config:
-    """Base configuration."""
+    """Base configuration. Every tunable value lives here (no magic numbers inside detectors)."""
 
     APP_NAME = "Görsel Doğrulama & Analiz Platformu"
-    APP_VERSION = "0.1.0"
+    APP_VERSION = "0.2.0"
     SECRET_KEY = os.environ.get("SECRET_KEY", "dev-secret-key-change-in-prod")
     MAX_CONTENT_LENGTH = 16 * 1024 * 1024  # 16 MB max upload size
 
     ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "gif", "webp", "bmp", "tiff"}
     ALLOWED_FORMATS = {"PNG", "JPEG", "GIF", "WEBP", "BMP", "TIFF"}
 
+    # Folder for downloaded / trained model weights (git-ignored).
+    MODEL_DIR = os.environ.get("MODEL_DIR", os.path.join(BASE_DIR, "models"))
+
     # US-5: Person count detection (YOLO)
     PERSON_DETECT_MODEL = os.environ.get("PERSON_DETECT_MODEL", "yolov8n.pt")
-    PERSON_DETECT_CONF = float(os.environ.get("PERSON_DETECT_CONF", "0.25"))
-    PERSON_DETECT_IOU = float(os.environ.get("PERSON_DETECT_IOU", "0.45"))
+    PERSON_DETECT_CONF = _env_float("PERSON_DETECT_CONF", 0.25)
+    PERSON_DETECT_IOU = _env_float("PERSON_DETECT_IOU", 0.45)
+
+    # US-3: AI-generated image detection (CNN + LSTM trained with scripts/train_ai_detectors.py)
+    AI_CNN_WEIGHTS = os.environ.get("AI_CNN_WEIGHTS", os.path.join(MODEL_DIR, "ai_cnn.pt"))
+    AI_LSTM_WEIGHTS = os.environ.get("AI_LSTM_WEIGHTS", os.path.join(MODEL_DIR, "ai_lstm.pt"))
+    AI_THRESHOLD_DETECTED = _env_float("AI_THRESHOLD_DETECTED", 0.70)
+    AI_THRESHOLD_SUSPICIOUS = _env_float("AI_THRESHOLD_SUSPICIOUS", 0.50)
+
+    # US-6: Face detection + age estimation (OpenCV DNN, downloaded on first use)
+    FACE_DETECT_CONF = _env_float("FACE_DETECT_CONF", 0.60)
+    AGE_MODEL_AUTO_DOWNLOAD = os.environ.get("AGE_MODEL_AUTO_DOWNLOAD", "1") == "1"
+
+    # Weights of each authenticity vote in the final verdict (VerdictEngine).
+    VERDICT_WEIGHTS = {
+        "ai_cnn_detector": 0.35,
+        "ai_secondary_detector": 0.30,
+        "frequency_ai_detector": 0.15,
+        "opencv_forgery_detector": 0.20,
+    }

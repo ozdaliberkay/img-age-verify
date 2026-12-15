@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import io
 from typing import Any, Dict, List, Optional
-
-from PIL import Image, UnidentifiedImageError
 
 from config import Config
 from detectors.base import BaseDetector, DetectorResult, DetectorStatus, VerdictLevel
+from detectors.image_utils import ImageDecodeError, decode_rgb
 from detectors.model_manager import ModelManager
 
 PERSON_CLASS_ID = 0  # COCO "person"
@@ -58,13 +56,11 @@ class PersonCountDetector(BaseDetector):
         self.model_path = model_path or Config.PERSON_DETECT_MODEL
 
     def analyze(self, image_bytes: bytes, context: Optional[Dict[str, Any]] = None) -> DetectorResult:
-        if not image_bytes:
-            return self._error_result("Görüntü verisi boş veya okunamadı.")
-
         try:
-            image_array, width, height = self._decode_image(image_bytes)
-        except ValueError as exc:
+            image_array = decode_rgb(image_bytes)
+        except ImageDecodeError as exc:
             return self._error_result(str(exc))
+        height, width = image_array.shape[:2]
 
         try:
             model = self.model_manager.get_or_load(
@@ -88,11 +84,7 @@ class PersonCountDetector(BaseDetector):
             else None
         )
 
-        return DetectorResult(
-            detector_id=self.detector_id,
-            name=self.name,
-            category=self.category,
-            version_target=self.version_target,
+        return self.make_result(
             status=DetectorStatus.COMPLETED,
             verdict=VerdictLevel.CLEAN,
             confidence=avg_confidence,
@@ -108,6 +100,12 @@ class PersonCountDetector(BaseDetector):
                 "image_size": {"width": width, "height": height},
             },
         )
+
+    def publish(self, result: DetectorResult, context: Dict[str, Any]) -> None:
+        """Expose person boxes to US-6 age estimation."""
+        if result.status == DetectorStatus.COMPLETED:
+            context["person_count"] = result.details.get("person_count", 0)
+            context["person_detections"] = result.details.get("detections", [])
 
     def _run_detection(self, model: Any, image_array: Any) -> List[Dict[str, Any]]:
         """Run YOLO inference and return filtered person detections."""
@@ -148,29 +146,6 @@ class PersonCountDetector(BaseDetector):
         return detections
 
     @staticmethod
-    def _decode_image(image_bytes: bytes) -> tuple[Any, int, int]:
-        """Decode image bytes to an RGB numpy array; raise ValueError on failure."""
-        try:
-            import numpy as np
-        except ImportError as exc:
-            raise ValueError(
-                "numpy kütüphanesi yüklü değil. Kurulum: pip install numpy"
-            ) from exc
-
-        try:
-            with Image.open(io.BytesIO(image_bytes)) as img:
-                img.load()
-                rgb = img.convert("RGB")
-                width, height = rgb.size
-                if width <= 0 or height <= 0:
-                    raise ValueError("Görüntü boyutları geçersiz.")
-                return np.asarray(rgb), width, height
-        except ValueError:
-            raise
-        except (UnidentifiedImageError, OSError, SyntaxError) as exc:
-            raise ValueError("Görüntü okunamadı; dosya bozuk veya geçersiz formatta.") from exc
-
-    @staticmethod
     def _build_summary(person_count: int) -> str:
         if person_count == 0:
             return "Görüntüde kişi tespit edilmedi."
@@ -189,20 +164,11 @@ class PersonCountDetector(BaseDetector):
         return findings
 
     def _error_result(self, message: str) -> DetectorResult:
-        return DetectorResult(
-            detector_id=self.detector_id,
-            name=self.name,
-            category=self.category,
-            version_target=self.version_target,
-            status=DetectorStatus.ERROR,
-            verdict=VerdictLevel.UNAVAILABLE,
-            summary=message,
-            findings=[message],
-            details={
-                "person_count": None,
-                "detections": [],
-                "conf_threshold": self.conf_threshold,
-                "iou_threshold": self.iou_threshold,
-                "model_path": self.model_path,
-            },
+        return self.error_result(
+            message,
+            person_count=None,
+            detections=[],
+            conf_threshold=self.conf_threshold,
+            iou_threshold=self.iou_threshold,
+            model_path=self.model_path,
         )
