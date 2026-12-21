@@ -47,7 +47,9 @@ def test_analyze_valid_ai_png():
     assert payload["image"]["format"] == "PNG"
     assert payload["image"]["resolution"] == "80 × 60"
     assert payload["overall"]["verdict"] == "ai_detected"
-    assert payload["overall"]["planned_detector_count"] == 1  # only US-2 (ORB/AKAZE) is still planned
+    assert payload["overall"]["planned_detector_count"] == 0  # US-2 (SIFT/ORB/AKAZE) is now active
+    forgery = next(r for r in payload["results"] if r["detector_id"] == "opencv_forgery_detector")
+    assert forgery["status"] == "completed"  # flat 80x60 image: evaluated, but no vote (score None)
     assert payload["overall"]["metadata_evidence"] is True
     assert "people" in payload
     # Metadata is always active; person count is COMPLETED when the model loads, else ERROR.

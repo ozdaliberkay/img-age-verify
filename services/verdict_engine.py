@@ -9,6 +9,8 @@ from detectors.base import DetectorResult, DetectorStatus, VerdictLevel
 
 # Detectors whose positive finding is direct evidence (e.g. a generator tag in the file).
 EVIDENCE_DETECTORS = frozenset({"metadata_ai_detector"})
+# Classical (non-AI) forgery detectors, e.g. US-2 copy-move analysis.
+FORENSICS_CATEGORY = "forensics"
 
 VERDICT_TEXT = {
     VerdictLevel.AI_DETECTED: (
@@ -86,9 +88,16 @@ class VerdictEngine:
         any_suspicious = any(
             r.verdict == VerdictLevel.SUSPICIOUS for r in completed if r.category == "ai_detection"
         )
-        if verdict == VerdictLevel.CLEAN and any_suspicious:
+        if verdict == VerdictLevel.CLEAN and (any_suspicious or self._has_forgery_evidence(completed)):
             return VerdictLevel.SUSPICIOUS
         return verdict
+
+    @staticmethod
+    def _has_forgery_evidence(completed: List[DetectorResult]) -> bool:
+        """US-2: a copy-move region found by classical forensics is concrete evidence of manipulation,
+        even when the AI-generation models (which look for synthetic images) vote low."""
+        flagged = (VerdictLevel.SUSPICIOUS, VerdictLevel.AI_DETECTED)
+        return any(r.verdict in flagged for r in completed if r.category == FORENSICS_CATEGORY)
 
     @staticmethod
     def _verdict_for(probability: float) -> VerdictLevel:

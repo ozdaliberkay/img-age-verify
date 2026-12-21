@@ -1,14 +1,16 @@
-// Draws person boxes (US-5) and face boxes with ages (US-6) on top of the preview image.
+// Draws person boxes (US-5), face boxes with ages (US-6) and copy-move regions (US-2) on top of the preview image.
 
 const PERSON_COLOR = () => getComputedStyle(document.documentElement).getPropertyValue("--person").trim();
 const FACE_COLOR = () => getComputedStyle(document.documentElement).getPropertyValue("--face").trim();
+const FORGERY_COLOR = () => getComputedStyle(document.documentElement).getPropertyValue("--forgery").trim();
 
 export class Overlay {
     constructor(img, canvas) {
         this.img = img;
         this.canvas = canvas;
         this.people = { person_boxes: [], faces: [] };
-        this.show = { persons: true, faces: true };
+        this.forgery = { regions: [], lines: [] };
+        this.show = { persons: true, faces: true, forgery: true };
         this.highlight = null;
         new ResizeObserver(() => this.draw()).observe(img);
     }
@@ -16,6 +18,11 @@ export class Overlay {
     setData(people) {
         this.people = people || { person_boxes: [], faces: [] };
         this.highlight = null;
+        this.draw();
+    }
+
+    setForgery(regions, lines) {
+        this.forgery = { regions: regions || [], lines: lines || [] };
         this.draw();
     }
 
@@ -45,6 +52,7 @@ export class Overlay {
         ctx.clearRect(0, 0, w, h);
         const s = w / img.naturalWidth;
 
+        if (this.show.forgery) this.#drawForgery(ctx, s);
         if (this.show.persons) {
             (this.people.person_boxes || []).forEach((det, i) => {
                 this.#box(ctx, det.bbox, s, PERSON_COLOR(), `Kişi ${i + 1}`, [6, 4], 2);
@@ -56,6 +64,27 @@ export class Overlay {
                 this.#box(ctx, face.face_bbox, s, FACE_COLOR(), `~${face.age_estimate} yaş`, [], active ? 4 : 2.5, "below");
             });
         }
+    }
+
+    #drawForgery(ctx, s) {
+        const color = FORGERY_COLOR();
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = 0.55;
+        ctx.lineWidth = 1;
+        this.forgery.lines.forEach(([x1, y1, x2, y2]) => {
+            ctx.beginPath();
+            ctx.moveTo(x1 * s, y1 * s);
+            ctx.lineTo(x2 * s, y2 * s);
+            ctx.stroke();
+        });
+        ctx.restore();
+        this.forgery.regions.forEach((g) => {
+            // When the paste seam is not clear enough, the two regions are shown without claiming which is the copy.
+            const known = g.direction_known !== false;
+            this.#box(ctx, g.source_bbox, s, color, known ? `Kaynak #${g.index}` : `Bölge #${g.index}-A`, [5, 4], 2);
+            this.#box(ctx, g.target_bbox, s, color, known ? `Kopya #${g.index}` : `Bölge #${g.index}-B`, known ? [] : [5, 4], 2.5);
+        });
     }
 
     #box(ctx, bbox, s, color, label, dash, width, labelPos = "above") {

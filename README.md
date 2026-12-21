@@ -39,8 +39,22 @@ Ağırlık yoksa ilgili kart “Model yok” durumunda görünür, uygulama çal
 
 Model dosyaları ilk kullanımda indirilir ve SHA-256 ile doğrulanır. Önceden indirmek için: `python scripts/download_models.py`.
 
-### Kalan Yol Haritası
-- **US-2 — OpenCV (ORB / AKAZE) Sahtecilik Analizi** (`OpenCVForgeryDetector`): kopyala-yapıştır tespiti (planlı).
+### Klasik Yöntemlerle Sahtecilik Tespiti — US-2 (`OpenCVForgeryDetector`)
+Yapay zekâ kullanmadan **kopyala-yapıştır (copy-move)** sahteciliğini bulur: görselin bir bölgesi kopyalanıp aynı görselde başka yere yapıştırılmış mı?
+
+| Adım | Yöntem |
+|---|---|
+| 1. Anahtar nokta | **SIFT**, **ORB** ve **AKAZE** ayrı ayrı çalışır (Strategy: `FEATURE_ALGORITHMS`). Görsel en fazla 1024 px'e küçültülür. |
+| 2. Kendi kendine eşleştirme | Tanımlayıcılar kendi kümesiyle k-NN eşleştirilir; Lowe 2NN oran testi tekrarlı dokuları eler, 20 px'ten yakın çiftler atılır. |
+| 3. RANSAC | Çiftlere benzerlik dönüşümü (kayma + dönme + ölçek) uydurulur; aynı dönüşüme uyan ≥ 10 çift = kopya bölge (en fazla 3 bölge). |
+| 4. Yön | Yapıştırılan parçanın sınırındaki dikiş izinden hangi bölgenin kopya olduğu bulunur; kayma gerçek yönü gösterir (sola yapıştırmada negatif). Fark belirsizse yön “belirsiz” yazılır. |
+| 5. Skor | En büyük küme + onaylayan algoritma sayısı → sahtecilik olasılığı; `VerdictEngine`'e 0,20 ağırlıkla katılır. Kopya bulunursa genel karar en az “Şüpheli” olur. |
+
+- Döndürülmüş ve JPEG ile yeniden kaydedilmiş kopyaları da yakalar; dokusuz görsellerde oylamaya katılmaz (skor `null`).
+- Arayüzde **Klasik sahtecilik** sekmesi (algoritma tablosu, bölge listesi) ve görsel üzerinde **Kopya bölgeler** katmanı (kaynak kesikli, kopya düz çerçeve + eşleşme çizgileri).
+- Tüm eşikler `config.py` içinde `FORGERY_*` (ör. `FORGERY_ALGORITHMS=SIFT,ORB,AKAZE`, `FORGERY_MIN_INLIERS=10`).
+- SURF patentli olduğu için standart OpenCV paketlerinde yoktur; isterlerdeki diğer üç algoritma kullanılmıştır.
+- Manuel test görselleri: `python scripts/make_forgery_samples.py` → `samples/us2/`.
 
 ## Mimari
 ```
@@ -48,7 +62,7 @@ templates/ + static/js (Sunum katmanı: api.js → ui/render.js, ui/overlay.js)
         │  REST /api/analyze, /api/health
 app.py (Flask controller)
         │
-services/ (İş katmanı)  ImageAnalysisService → VerdictEngine (ağırlıklı oylama)
+services/ (İş katmanı)  ImageAnalysisService → VerdictEngine (ağırlıklı oylama + kopya kanıtı)
         │                image_validator (US-1)
 detectors/ (Analiz katmanı)  BaseDetector ← her dedektör (Strategy)
         │   TorchClassifierDetector ← CNN / LSTM (Template Method)
@@ -63,17 +77,30 @@ models/ (indirilen / eğitilen ağırlıklar, git'e eklenmez)
 - **Google Material Design 3** renk/şekil/tipografi token'ları, açık/koyu tema, Material Symbols ikonları.
   Fontlar `static/vendor/fonts` içinde yerel olarak sunulur (internet olmadan da çalışır).
 - Sürükle-bırak, dosya seçme ve **Ctrl+V ile yapıştırma**; analiz sırasında adım adım ilerleme göstergesi.
-- Görsel üzerinde kişi kutuları ve yaş etiketli yüz kutuları (aç/kapa çipleri, kart üzerine gelince vurgulama).
+- Görsel üzerinde kişi kutuları, yaş etiketli yüz kutuları ve kopyalanmış bölgeler (aç/kapa çipleri, kart üzerine gelince vurgulama).
 - AI olasılığı halka göstergesi, modül bazında skor çubukları, FFT spektrum görseli, yaş dağılımı histogramı.
-- Sekmeler: Kişiler & yaş · AI sahtecilik · Metadata · Tüm modüller (işlem süreleriyle). JSON rapor indirme.
+- Sekmeler: Kişiler & yaş · AI sahtecilik · Klasik sahtecilik · Metadata · Tüm modüller (işlem süreleriyle). JSON rapor indirme.
 - Erişilebilirlik: klavye ile tam kullanım, ARIA sekme deseni, “içeriğe geç” bağlantısı, `prefers-reduced-motion`.
 
 ## Yazılım Kalitesi
 - `python scripts/quality_report.py` → `docs/KALITE_RAPORU.md` (Kiviat grafiği, blok histogramı, McCabe, bakım indeksi, kod tekrarı).
 - SonarQube: `sonar-project.properties` hazır (`pytest --cov=. --cov-report=xml && sonar-scanner`).
-- Test senaryoları: `docs/TEST_CASES_US3_US6.md`.
+- Test senaryoları: `docs/TEST_CASES_US3_US6.md`, `docs/STD_US2_KLASIK_SAHTECILIK.md` (US-2 STD, 8 test case).
 
 ## Kurulum ve Çalıştırma
+
+### Windows – hızlı başlangıç
+1. Zip'i açın ve `app.py` dosyasının bulunduğu klasörde **`baslat.bat`** dosyasına çift tıklayın.
+   İlk çalıştırmada bu klasörde `.venv` oluşturulur ve kütüphaneler kurulur (birkaç dakika). Sonraki açılışlarda kurulum atlanır.
+   Tarayıcı `http://127.0.0.1:5000` adresinde kendiliğinden açılır.
+2. Testler için **`testleri_calistir.bat`** dosyasına çift tıklayın.
+3. **VS Code:** *File → Open Folder* ile bu klasörü açın; F5 her zaman `app.py`'yi bu klasördeki `.venv` ile başlatır
+   (`.vscode/launch.json`). Önce bir kez `baslat.bat` çalıştırılmış olmalıdır.
+
+> `No module named 'flask'` hatası: uygulama kütüphanelerin kurulu olmadığı bir Python ile başlatılmıştır
+> (genellikle zip yeni bir klasöre açıldığında). `baslat.bat` dosyasını çalıştırmanız yeterlidir.
+
+### Elle kurulum (Linux / macOS / Windows)
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
@@ -86,7 +113,7 @@ Uygulama varsayılan olarak `http://127.0.0.1:5000` adresinde çalışır.
 
 ## Testleri Çalıştırma
 ```bash
-pytest -v                      # 49 white-box test (modeller sahte nesnelerle test edilir, internet gerekmez*)
+pytest -v                      # 72 white-box test (modeller sahte nesnelerle test edilir, internet gerekmez*)
 pytest --cov=detectors --cov=services --cov=app
 ```
 \* `tests/test_app.py` gerçek pipeline'ı çalıştırdığı için modeller yoksa ilk çalıştırmada indirir.

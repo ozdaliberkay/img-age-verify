@@ -3,7 +3,7 @@
 import { analyzeImage, fetchHealth } from "./api.js";
 import { $ } from "./ui/dom.js";
 import { Overlay, paintFaceThumb } from "./ui/overlay.js";
-import { renderAI, renderAll, renderHeader, renderMetadata, renderPeople, renderVerdict } from "./ui/render.js";
+import { renderAI, renderAll, renderForgery, renderHeader, renderMetadata, renderPeople, renderVerdict } from "./ui/render.js";
 
 const views = { upload: $("uploadView"), loading: $("loadingView"), results: $("resultsView") };
 const preview = $("previewImage");
@@ -82,9 +82,12 @@ function render(payload) {
     renderVerdict(overall, people);
     renderPeople(people, results);
     renderAI(overall, results);
+    renderForgery(results);
     renderMetadata(results);
     renderAll(results);
     overlay.setData(people);
+    const forgery = results.find((r) => r.detector_id === "opencv_forgery_detector")?.details || {};
+    overlay.setForgery(forgery.regions, forgery.match_lines);
     paintThumbnails(people.faces || []);
     selectTab($("tab-people"));
 }
@@ -159,6 +162,7 @@ document.addEventListener("paste", (e) => {
 
 $("togglePersons").addEventListener("change", (e) => overlay.toggle("persons", e.target.checked));
 $("toggleFaces").addEventListener("change", (e) => overlay.toggle("faces", e.target.checked));
+$("toggleForgery").addEventListener("change", (e) => overlay.toggle("forgery", e.target.checked));
 
 $("resetBtn").addEventListener("click", () => {
     state.payload = null;

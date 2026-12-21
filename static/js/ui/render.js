@@ -155,6 +155,62 @@ function findings(r) {
     return items.length ? `<ul>${items.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : "";
 }
 
+// ------------------------------------------------------------------ classical forgery (US-2)
+export function renderForgery(results) {
+    const panel = $("panel-forgery");
+    const r = byId(results, "opencv_forgery_detector");
+    if (!r) {
+        panel.innerHTML = emptyState("gpp_bad", "Klasik sahtecilik modülü çalışmadı.");
+        return;
+    }
+    const d = r.details || {};
+    const algos = d.algorithms || [];
+    const regions = d.regions || [];
+
+    const table = algos.length
+        ? `<table class="algo-table">
+            <thead><tr><th>Algoritma</th><th>Anahtar nokta</th><th>Aday eşleşme</th><th>En büyük küme</th><th>Sonuç</th></tr></thead>
+            <tbody>${algos.map(algoRow).join("")}</tbody>
+        </table>
+        <div class="module-meta" style="margin-top:6px">Bir bölgenin kopya sayılması için en az ${esc(d.min_inliers)} tutarlı eşleşme (RANSAC inlier) gerekir.</div>`
+        : "";
+
+    const list = regions.length
+        ? `<div class="region-list">${regions.map(regionItem).join("")}</div>`
+        : r.status === "completed" && r.score != null
+            ? emptyState("gpp_good", "Görselin içinde birbirinin kopyası olan bölge bulunamadı.")
+            : "";
+
+    panel.innerHTML = `
+        <article class="module ${r.status !== "completed" ? "is-muted" : ""}">
+            <div class="module-head">
+                <div><h4>${esc(r.name)}</h4><div class="module-meta">${esc(d.algorithm || r.category)}${d.elapsed_ms != null ? ` · ${d.elapsed_ms} ms` : ""}</div></div>
+                ${badge(r)}
+            </div>
+            <p>${esc(r.summary)}</p>
+            ${r.status === "completed" && r.score != null ? meter("Kopyala-yapıştır (sahtecilik) olasılığı", r.score) : ""}
+            ${table}
+        </article>
+        ${list}
+        <div class="callout"><span class="msr">info</span><div>Görsel kendi anahtar noktalarıyla eşleştirilir; aynı dönüşümle (kayma, dönme, ölçek) birbirine uyan çok sayıda nokta çifti, bir bölgenin kopyalanıp başka yere yapıştırıldığını gösterir. Hangi bölgenin yapıştırıldığı, yapıştırma sınırında oluşan dikiş izinden belirlenir: kaynak bölge kesikli, yapıştırılan kopya düz çerçeveyle gösterilir. Dikiş izi yeterince belirgin değilse iki bölge de kesikli çizilir ve yön “belirsiz” yazılır.</div></div>`;
+}
+
+function algoRow(a) {
+    const result = a.error ? "çalışmadı" : a.detected ? "kopya var" : "temiz";
+    return `<tr class="${a.detected ? "is-hit" : ""}"><td>${esc(a.algorithm)}</td><td>${esc(a.keypoints)}</td><td>${esc(a.candidate_pairs)}</td><td>${esc(a.best_inliers)}</td><td>${esc(result)}</td></tr>`;
+}
+
+function regionItem(g) {
+    const t = g.transform || {};
+    const fmt = (v, digits = 0) => (v >= 0 ? "+" : "") + Number(v).toFixed(digits);
+    return `
+        <div class="region-item">
+            <strong>#${esc(g.index)}</strong>
+            <div>${esc(g.algorithm)} · ${esc(g.inliers)} eşleşen nokta çifti · ${g.direction_known === false ? "kaynak/kopya yönü belirsiz" : "kaynak → kopya"}</div>
+            <div class="module-meta">kayma (${esc(fmt(t.dx))}, ${esc(fmt(t.dy))}) px · dönme ${esc(fmt(t.rotation_deg))}° · ölçek ×${esc(Number(t.scale).toFixed(2))}</div>
+        </div>`;
+}
+
 // ------------------------------------------------------------------ metadata (US-4)
 export function renderMetadata(results) {
     const r = byId(results, "metadata_ai_detector");

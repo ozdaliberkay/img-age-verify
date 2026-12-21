@@ -19,3 +19,5 @@ UpgradeLog*.xml
 vb-snake-game/
 img-age-verify-teslim.zip
 *.zip
+models/
+yolov8n.pt

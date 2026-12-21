@@ -40,6 +40,22 @@ class Config:
     FACE_DETECT_CONF = _env_float("FACE_DETECT_CONF", 0.60)
     AGE_MODEL_AUTO_DOWNLOAD = os.environ.get("AGE_MODEL_AUTO_DOWNLOAD", "1") == "1"
 
+    # US-2: Classical copy-move forgery detection (SIFT / ORB / AKAZE + RANSAC)
+    FORGERY_ALGORITHMS = tuple(
+        a.strip().upper() for a in os.environ.get("FORGERY_ALGORITHMS", "SIFT,ORB,AKAZE").split(",") if a.strip()
+    )
+    FORGERY_MAX_SIDE = int(os.environ.get("FORGERY_MAX_SIDE", 1024))  # analysis resolution (longest side)
+    FORGERY_MAX_KEYPOINTS = int(os.environ.get("FORGERY_MAX_KEYPOINTS", 4000))
+    FORGERY_RATIO = _env_float("FORGERY_RATIO", 0.6)  # Lowe 2NN ratio test
+    FORGERY_MIN_SHIFT = _env_float("FORGERY_MIN_SHIFT", 20.0)  # px; closer pairs are just neighbours
+    FORGERY_MIN_INLIERS = int(os.environ.get("FORGERY_MIN_INLIERS", 10))  # pairs needed for one copy region
+    FORGERY_MAX_CLUSTERS = int(os.environ.get("FORGERY_MAX_CLUSTERS", 3))
+    FORGERY_RANSAC_THRESHOLD = _env_float("FORGERY_RANSAC_THRESHOLD", 4.0)  # px reprojection error
+    FORGERY_AKAZE_THRESHOLD = _env_float("FORGERY_AKAZE_THRESHOLD", 0.0001)
+    # Source/copy direction from the paste seam (see estimate_copy_direction)
+    FORGERY_SEAM_TOLERANCE = _env_float("FORGERY_SEAM_TOLERANCE", 10.0)  # gray levels; "same pixel" after warp
+    FORGERY_SEAM_RATIO = _env_float("FORGERY_SEAM_RATIO", 1.15)  # stronger seam must be this much larger
+
     # Weights of each authenticity vote in the final verdict (VerdictEngine).
     VERDICT_WEIGHTS = {
         "ai_cnn_detector": 0.35,

@@ -1,6 +1,6 @@
 # STD – Test Senaryoları (US-3, US-6, UI/UX)
 
-Otomatik white-box testleri `pytest -v` ile çalışır (49 test). Aşağıdaki senaryolar manuel/kabul testleridir;
+Otomatik white-box testleri `pytest -v` ile çalışır (72 test). US-2 senaryoları: `STD_US2_KLASIK_SAHTECILIK.md`. Aşağıdaki senaryolar manuel/kabul testleridir;
 her biri ilgili otomatik testle eşleştirilmiştir.
 
 | ID | User Story | Senaryo | Ön koşul | Adımlar | Beklenen sonuç | Otomatik test |

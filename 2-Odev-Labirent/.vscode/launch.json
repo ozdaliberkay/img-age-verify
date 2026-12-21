@@ -1,0 +1,13 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Labirent - Calistir",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "${workspaceFolder}/labirent/game.py",
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}/labirent"
+        }
+    ]
+}
