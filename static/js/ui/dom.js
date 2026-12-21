@@ -35,6 +35,9 @@ const MODULE_VERDICT_LABELS = {
     unavailable: "–",
 };
 
+// Classical forensics (US-2) finds copied regions, not AI traces.
+const FORENSICS_VERDICT_LABELS = { ...MODULE_VERDICT_LABELS, ai_detected: "Kopya bölge var" };
+
 const VERDICT_ICONS = { ai_detected: "gpp_bad", suspicious: "warning", clean: "verified", unavailable: "help" };
 
 /** Badge for a detector result: status wins over verdict when the module did not run. */
@@ -45,7 +48,8 @@ export function badge(result) {
         return `<span class="badge tone-clean"><span class="msr">check_circle</span>${STATUS_LABELS.completed}</span>`;
     }
     const tone = result.status === "completed" ? result.verdict : result.status;
-    const text = result.status === "completed" ? MODULE_VERDICT_LABELS[result.verdict] : STATUS_LABELS[result.status];
+    const labels = result.category === "forensics" ? FORENSICS_VERDICT_LABELS : MODULE_VERDICT_LABELS;
+    const text = result.status === "completed" ? labels[result.verdict] : STATUS_LABELS[result.status];
     const icon = result.status === "completed" ? VERDICT_ICONS[result.verdict] : result.status === "error" ? "error" : "schedule";
     return `<span class="badge tone-${esc(tone)}"><span class="msr">${icon}</span>${esc(text)}</span>`;
 }

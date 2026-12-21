@@ -50,3 +50,21 @@ def test_no_active_modules():
     out = VerdictEngine(WEIGHTS).combine([])
     assert out["verdict"] == "unavailable"
     assert out["ai_probability"] is None
+
+
+def _forgery(verdict, score):
+    return DetectorResult("opencv_forgery_detector", "OpenCV", "forensics", "v0.2",
+                          DetectorStatus.COMPLETED, verdict, score=score)
+
+
+def test_copy_move_evidence_lifts_clean_average_to_suspicious():
+    # US-2: AI models say "real" but SIFT/ORB/AKAZE found a pasted region -> never report "clean".
+    weights = dict(WEIGHTS, opencv_forgery_detector=0.2)
+    out = VerdictEngine(weights).combine([_vote("ai_cnn_detector", 0.1), _forgery(VerdictLevel.AI_DETECTED, 0.98)])
+    assert out["verdict"] == "suspicious"
+
+
+def test_clean_forensics_result_does_not_change_verdict():
+    weights = dict(WEIGHTS, opencv_forgery_detector=0.2)
+    out = VerdictEngine(weights).combine([_vote("ai_cnn_detector", 0.1), _forgery(VerdictLevel.CLEAN, 0.08)])
+    assert out["verdict"] == "clean"

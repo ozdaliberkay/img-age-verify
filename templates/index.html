@@ -17,7 +17,7 @@
             <span class="brand-mark" aria-hidden="true"><span class="msr">verified_user</span></span>
             <div>
                 <h1>{{ app_name }}</h1>
-                <p class="subtitle">AI sahtecilik analizi · kişi tespiti · yaş tahmini</p>
+                <p class="subtitle">AI sahtecilik analizi · klasik sahtecilik tespiti · kişi tespiti · yaş tahmini</p>
             </div>
         </div>
         <div class="bar-actions">
@@ -47,6 +47,7 @@
 
             <ul class="feature-row" aria-label="Yapılan analizler">
                 <li><span class="msr">neurology</span><div><strong>AI sahtecilik</strong><span>CNN · Bi-LSTM · FFT</span></div></li>
+                <li><span class="msr">gpp_bad</span><div><strong>Klasik sahtecilik</strong><span>SIFT · ORB · AKAZE</span></div></li>
                 <li><span class="msr">sell</span><div><strong>Dosya etiketleri</strong><span>EXIF · XMP · C2PA</span></div></li>
                 <li><span class="msr">groups</span><div><strong>Kişi sayısı</strong><span>YOLOv8</span></div></li>
                 <li><span class="msr">face</span><div><strong>Yaş tahmini</strong><span>Yüz başına</span></div></li>
@@ -60,8 +61,9 @@
                 <li data-step="0">Dosya doğrulanıyor</li>
                 <li data-step="1">Metadata ve AI izleri taranıyor</li>
                 <li data-step="2">CNN, LSTM ve frekans analizi</li>
-                <li data-step="3">Kişiler tespit ediliyor</li>
-                <li data-step="4">Yaşlar tahmin ediliyor</li>
+                <li data-step="3">SIFT / ORB / AKAZE kopya analizi</li>
+                <li data-step="4">Kişiler tespit ediliyor</li>
+                <li data-step="5">Yaşlar tahmin ediliyor</li>
             </ol>
         </section>
 
@@ -92,6 +94,7 @@
                     <div class="viewer-controls" role="group" aria-label="Görsel üzerindeki katmanlar">
                         <label class="filter-chip"><input type="checkbox" id="togglePersons" checked><span class="msr">person</span>Kişi kutuları</label>
                         <label class="filter-chip"><input type="checkbox" id="toggleFaces" checked><span class="msr">face</span>Yüzler &amp; yaş</label>
+                        <label class="filter-chip"><input type="checkbox" id="toggleForgery" checked><span class="msr">report_problem</span>Kopya bölgeler</label>
                     </div>
                     <dl class="info-grid" id="infoGrid"></dl>
                 </div>
@@ -118,11 +121,13 @@
                         <div class="tabs" role="tablist" aria-label="Sonuç bölümleri">
                             <button role="tab" id="tab-people" aria-controls="panel-people" aria-selected="true"><span class="msr">groups</span>Kişiler &amp; yaş</button>
                             <button role="tab" id="tab-ai" aria-controls="panel-ai" aria-selected="false" tabindex="-1"><span class="msr">neurology</span>AI sahtecilik</button>
+                            <button role="tab" id="tab-forgery" aria-controls="panel-forgery" aria-selected="false" tabindex="-1"><span class="msr">gpp_bad</span>Klasik sahtecilik</button>
                             <button role="tab" id="tab-meta" aria-controls="panel-meta" aria-selected="false" tabindex="-1"><span class="msr">sell</span>Metadata</button>
                             <button role="tab" id="tab-all" aria-controls="panel-all" aria-selected="false" tabindex="-1"><span class="msr">list</span>Tüm modüller</button>
                         </div>
                         <div role="tabpanel" id="panel-people" aria-labelledby="tab-people" class="tab-panel"></div>
                         <div role="tabpanel" id="panel-ai" aria-labelledby="tab-ai" class="tab-panel" hidden></div>
+                        <div role="tabpanel" id="panel-forgery" aria-labelledby="tab-forgery" class="tab-panel" hidden></div>
                         <div role="tabpanel" id="panel-meta" aria-labelledby="tab-meta" class="tab-panel" hidden></div>
                         <div role="tabpanel" id="panel-all" aria-labelledby="tab-all" class="tab-panel" hidden></div>
                     </div>
