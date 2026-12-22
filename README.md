@@ -2,6 +2,8 @@
 
 Python ve Flask tabanlı, modüler mimariye sahip görsel doğrulama ve analiz web uygulaması.
 
+**Sürüm: 0.2.1** — CNN ve Bi-LSTM ağırlıkları repoya eklendi; yaş tahmini MiVOLO v2 ile yapılır ve `baslat.bat` model dosyalarını uygulama açılmadan indirir.
+
 ## v0.1 Kapsamı (Aktif)
 - **Görsel Yükleme & Doğrulama**: PNG, JPG, JPEG, GIF, WEBP, BMP, TIFF desteği; geçersiz uzantı, boş veya bozuk dosyalarda net hata mesajları.
 - **Önizleme & Temel Dosya Bilgileri**: Format, dosya boyutu, çözünürlük, renk modu ve animasyon bilgisi.
@@ -30,14 +32,16 @@ python scripts/train_ai_detectors.py --data ~/datasets/cifake            # CNN +
 python scripts/train_ai_detectors.py --data ~/datasets/cifake --limit 10000 --epochs 3   # hızlı deneme
 ```
 Ağırlıklar `models/` klasörüne, metrikler (doğruluk, precision, recall, F1, karmaşıklık matrisi) `models/training_report.json` dosyasına yazılır.
+CIFAKE üzerinde eğitilmiş `models/ai_cnn.pt` ve `models/ai_lstm.pt` repoya dahildir; klonlanan projede ayrıca eğitim gerekmez.
 Ağırlık yoksa ilgili kart “Model yok” durumunda görünür, uygulama çalışmaya devam eder.
 
 ### Kişi Bazlı Yaş Tahmini — US-6 (`AgeEstimationDetector`)
 1. OpenCV DNN ResNet-10 SSD ile yüz tespiti (tüm görüntüde ve US-5'in her kişi kutusunun içinde, NMS ile birleştirilir).
-2. Levi & Hassner yaş CNN'i (Adience, 8 yaş grubu); olasılıkların beklenen değeri = tahmini yaş.
-3. Her yüz, merkezini içeren kişi kutusuyla eşleştirilir; yüzü görünmeyen kişiler ayrıca raporlanır; 18 yaş altı sayılır.
+2. MiVOLO v2 yaş regresyonu yaşı doğrudan yıl olarak tahmin eder; yüz kırpması ve ayna görüntüsünün tahminleri ortalanır, eşleşen kişi kutusu gövde girdisi olarak kullanılır. MiVOLO yüklenemezse Levi & Hassner yaş CNN'i (Adience, 8 yaş grubu) kullanılır.
+3. En-boy oranı yüz için uygun olmayan tespitler elenir. Her yüz, merkezini içeren ve yüzün üst bölgesinde kaldığı kişi kutusuyla eşleştirilir; yüzü görünmeyen kişiler ayrıca raporlanır; 18 yaş altı sayılır.
+4. Görüntüler EXIF yön bilgisine göre düzeltilerek analiz edilir; böylece tarayıcıdaki önizlemeyle aynı yönde işlenir.
 
-Model dosyaları ilk kullanımda indirilir ve SHA-256 ile doğrulanır. Önceden indirmek için: `python scripts/download_models.py`.
+MiVOLO v2 dosyası `models/mivolo_v2_age.onnx` yaklaşık 118 MB olduğu için GitHub'ın 100 MB dosya sınırını aşar ve repoya eklenmez. Windows'ta `baslat.bat`, uygulama açılmadan önce bu dosyayı, yüz tespiti ve yedek yaş modeli dosyalarını indirir. Elle kurulumda aynı işlem için `python scripts/download_models.py` çalıştırılır. İndirilen dosyalar ve diskte zaten bulunan model dosyaları SHA-256 ile doğrulanır; bozuk dosya yeniden indirilir. Model uygulama açılırken indirilemezse ilk analizde yeniden denenir. MiVOLO yine yüklenemezse yaş tahmini eski Levi & Hassner modeliyle sürer.
 
 ### Klasik Yöntemlerle Sahtecilik Tespiti — US-2 (`OpenCVForgeryDetector`)
 Yapay zekâ kullanmadan **kopyala-yapıştır (copy-move)** sahteciliğini bulur: görselin bir bölgesi kopyalanıp aynı görselde başka yere yapıştırılmış mı?
@@ -67,7 +71,7 @@ services/ (İş katmanı)  ImageAnalysisService → VerdictEngine (ağırlıklı
 detectors/ (Analiz katmanı)  BaseDetector ← her dedektör (Strategy)
         │   TorchClassifierDetector ← CNN / LSTM (Template Method)
         │   ModelManager (thread-safe Singleton), model_downloader (SHA-256)
-models/ (indirilen / eğitilen ağırlıklar, git'e eklenmez)
+models/ (CNN ve Bi-LSTM ağırlıkları repoda; MiVOLO ve diğer indirilen modeller git'e eklenmez)
 ```
 - **N katmanlı mimari**, **Singleton** (`ModelManager`), **Strategy** (dedektörler), **Template Method** (`TorchClassifierDetector`).
 - Dedektörler birbirine `publish()` ile bağlam aktarır (US-5 → US-6); yeni modül eklemek için pipeline kodu değişmez.
@@ -91,7 +95,7 @@ models/ (indirilen / eğitilen ağırlıklar, git'e eklenmez)
 
 ### Windows – hızlı başlangıç
 1. Zip'i açın ve `app.py` dosyasının bulunduğu klasörde **`baslat.bat`** dosyasına çift tıklayın.
-   İlk çalıştırmada bu klasörde `.venv` oluşturulur ve kütüphaneler kurulur (birkaç dakika). Sonraki açılışlarda kurulum atlanır.
+   İlk çalıştırmada bu klasörde `.venv` oluşturulur ve kütüphaneler kurulur (birkaç dakika). Ardından MiVOLO yaş modeli ve diğer model dosyaları kontrol edilir; eksik olanlar indirilir (ilk seferde yaklaşık 170 MB). Sonraki açılışlarda kurulum ve indirme atlanır.
    Tarayıcı `http://127.0.0.1:5000` adresinde kendiliğinden açılır.
 2. Testler için **`testleri_calistir.bat`** dosyasına çift tıklayın.
 3. **VS Code:** *File → Open Folder* ile bu klasörü açın; F5 her zaman `app.py`'yi bu klasördeki `.venv` ile başlatır
@@ -105,15 +109,16 @@ models/ (indirilen / eğitilen ağırlıklar, git'e eklenmez)
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+python scripts/download_models.py
 python app.py
 ```
 Uygulama varsayılan olarak `http://127.0.0.1:5000` adresinde çalışır.
 
-İlk analizde YOLO ve yaş modelleri otomatik indirilir (~50 MB).
+Model indirme adımı atlanırsa YOLO ve yaş modelleri ilk analizde otomatik indirilir. Toplam boyut yaklaşık 170 MB'tır; bunun yaklaşık 118 MB'ı MiVOLO v2 modelidir.
 
 ## Testleri Çalıştırma
 ```bash
-pytest -v                      # 72 white-box test (modeller sahte nesnelerle test edilir, internet gerekmez*)
+pytest -v                      # 82 white-box test (modeller sahte nesnelerle test edilir, internet gerekmez*)
 pytest --cov=detectors --cov=services --cov=app
 ```
 \* `tests/test_app.py` gerçek pipeline'ı çalıştırdığı için modeller yoksa ilk çalıştırmada indirir.

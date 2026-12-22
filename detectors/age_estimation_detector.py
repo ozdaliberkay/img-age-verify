@@ -4,9 +4,11 @@ Pipeline
 1. Face detection with OpenCV's ResNet-10 SSD (DNN module).
    When US-5 person boxes are available, each person crop is searched separately so that small
    faces in group photos are found and every face is linked to a person number.
-2. Age classification with the Levi & Hassner CNN (8 age groups, Adience dataset).
-   The expected value over the group probabilities gives a single age estimate; the most likely
-   group is reported as the age range.
+2. Age regression with MiVOLO v2, which predicts age in years directly. The prediction of the
+   face crop and of its mirror image are averaged. If MiVOLO cannot be loaded, the older
+   Levi & Hassner CNN (8 age groups, Adience dataset) is used instead.
+3. Face boxes with an implausible shape are discarded, and each face is linked to the person
+   box in whose upper part it lies.
 
 Both networks are loaded once through the Singleton ModelManager.
 """
@@ -29,10 +31,24 @@ AGE_MEAN_BGR = (78.4263377603, 87.7689143744, 114.895847746)
 FACE_MEAN_BGR = (104.0, 117.0, 123.0)
 ADULT_AGE = 18
 FACE_PADDING = 0.25  # extra context around the face crop, as a fraction of face size
+MIVOLO_FACE_PADDING = 0.10  # MiVOLO was trained on tight face crops
 NMS_IOU = 0.4
+MIN_FACE_ASPECT = 0.45  # width / height outside this range is not a plausible face box
+MAX_FACE_ASPECT = 2.2
+# Faces sit in the upper part of a person box; a face centre lower than this fraction is penalised.
+FACE_UPPER_LIMIT = 0.5
 
 FACE_MODEL_KEY = "opencv_face_ssd"
 AGE_MODEL_KEY = "levi_hassner_age_net"
+MIVOLO_MODEL_KEY = "mivolo_v2_age"
+
+# Upper bounds (exclusive) that assign a regression age to one of AGE_BUCKETS.
+AGE_BUCKET_LIMITS = (3.5, 7.5, 13.5, 22.5, 35.5, 45.5, 56.5)
+# The original Adience labels leave gaps (for example 54-59). Regression ages can fall into
+# those gaps, so the regression report uses ranges that cover every age without a gap.
+REGRESSION_BUCKETS: Tuple[str, ...] = ("0-3", "4-7", "8-13", "14-22", "23-35", "36-45", "46-56", "57-100")
+MIVOLO_LABEL = "MiVOLO v2 (yaş regresyonu)"
+LEVI_LABEL = "Levi & Hassner CNN (Adience, 8 yaş grubu)"
 
 Box = List[float]
 
@@ -47,6 +63,48 @@ def _load_age_net() -> Any:
     import cv2
 
     return cv2.dnn.readNetFromCaffe(ensure_model_file("age_config"), ensure_model_file("age_model"))
+
+
+def _load_mivolo() -> Any:
+    from detectors.mivolo_age import MiVOLOAgeModel
+
+    return MiVOLOAgeModel(ensure_model_file("mivolo_age_model"))
+
+
+def bucket_for_age(age: float) -> int:
+    """Index of the age group that contains ``age``."""
+    for idx, limit in enumerate(AGE_BUCKET_LIMITS):
+        if age < limit:
+            return idx
+    return len(AGE_BUCKETS) - 1
+
+
+def summarise_regression(age: float, disagreement: float) -> Dict[str, Any]:
+    """Turn a regression age into the same report format as the bucket classifier."""
+    age = float(np.clip(age, 0.0, 100.0))
+    top = bucket_for_age(age)
+    # Spread the estimate over the groups with a Gaussian whose width reflects flip disagreement.
+    sigma = max(3.0, disagreement)
+    weights = np.exp(-0.5 * ((AGE_MIDPOINTS - age) / sigma) ** 2)
+    weights[top] = max(weights[top], weights.max())
+    weights = weights / weights.sum()
+    confidence = float(np.clip(1.0 - disagreement / 20.0, 0.05, 0.99))
+    return {
+        "age_estimate": int(round(age)),
+        "age_range": REGRESSION_BUCKETS[top],
+        "confidence": round(confidence, 4),
+        "is_minor": age < ADULT_AGE,
+        "bucket_probabilities": [
+            {"range": b, "p": round(float(p), 4)} for b, p in zip(REGRESSION_BUCKETS, weights)
+        ],
+    }
+
+
+def is_plausible_face(bbox: Sequence[float]) -> bool:
+    width, height = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    if width <= 0 or height <= 0:
+        return False
+    return MIN_FACE_ASPECT <= width / height <= MAX_FACE_ASPECT
 
 
 def iou(a: Sequence[float], b: Sequence[float]) -> float:
@@ -88,12 +146,31 @@ class AgeEstimationDetector(BaseDetector):
         model_manager: Optional[ModelManager] = None,
         face_conf: Optional[float] = None,
         face_net_loader: Callable[[], Any] = _load_face_net,
-        age_net_loader: Callable[[], Any] = _load_age_net,
+        age_net_loader: Optional[Callable[[], Any]] = None,
+        mivolo_loader: Optional[Callable[[], Any]] = None,
     ) -> None:
         self.model_manager = model_manager or ModelManager()
         self.face_conf = Config.FACE_DETECT_CONF if face_conf is None else float(face_conf)
         self._face_net_loader = face_net_loader
-        self._age_net_loader = age_net_loader
+        # An explicitly supplied legacy loader (tests) selects the bucket classifier.
+        self._legacy_only = age_net_loader is not None and mivolo_loader is None
+        self._age_net_loader = age_net_loader or _load_age_net
+        self._mivolo_loader = mivolo_loader or _load_mivolo
+        self._age_model_label = LEVI_LABEL
+
+    def _load_age_model(self) -> tuple[Any, bool]:
+        """Return (model, is_mivolo). Falls back to the bucket classifier if MiVOLO is unavailable."""
+        if not self._legacy_only:
+            try:
+                model = self.model_manager.get_or_load(MIVOLO_MODEL_KEY, self._mivolo_loader)
+                self._age_model_label = MIVOLO_LABEL
+                return model, True
+            except Exception:
+                # MiVOLO could not be downloaded or loaded; continue with the bucket classifier.
+                pass
+        model = self.model_manager.get_or_load(AGE_MODEL_KEY, self._age_net_loader)
+        self._age_model_label = LEVI_LABEL
+        return model, False
 
     # ------------------------------------------------------------------ public API
     def analyze(self, image_bytes: bytes, context: Optional[Dict[str, Any]] = None) -> DetectorResult:
@@ -105,14 +182,17 @@ class AgeEstimationDetector(BaseDetector):
 
         try:
             face_net = self.model_manager.get_or_load(FACE_MODEL_KEY, self._face_net_loader)
-            age_net = self.model_manager.get_or_load(AGE_MODEL_KEY, self._age_net_loader)
+            age_net, use_mivolo = self._load_age_model()
         except Exception as exc:
             return self.error_result(f"Yaş tahmini modelleri hazırlanamadı: {exc}", ages=[])
 
         person_boxes: List[Box] = [d["bbox"] for d in context.get("person_detections") or []]
         try:
             faces = self._find_faces(face_net, bgr, person_boxes)
-            people = [self._estimate(age_net, bgr, face) for face in faces]
+            people = [
+                self._estimate(age_net, bgr, face, person_boxes, use_mivolo)
+                for face in faces
+            ]
         except Exception as exc:
             return self.error_result(f"Yaş tahmini sırasında hata oluştu: {exc}", ages=[])
 
@@ -154,7 +234,10 @@ class AgeEstimationDetector(BaseDetector):
             x1, y1, x2, y2 = (np.clip(det[3:7], 0, 1) * [cw, ch, cw, ch]).tolist()
             if x2 - x1 < 8 or y2 - y1 < 8:
                 continue
-            found.append({"bbox": [x1 + rx1, y1 + ry1, x2 + rx1, y2 + ry1], "face_confidence": conf})
+            bbox = [x1 + rx1, y1 + ry1, x2 + rx1, y2 + ry1]
+            if not is_plausible_face(bbox):
+                continue
+            found.append({"bbox": bbox, "face_confidence": conf})
         return found
 
     @staticmethod
@@ -166,32 +249,74 @@ class AgeEstimationDetector(BaseDetector):
         return kept
 
     @staticmethod
-    def _match_person(face_box: Box, person_boxes: List[Box]) -> Optional[int]:
-        """1-based index of the person box containing the face centre (smallest box wins)."""
+    def _match_cost(face_box: Box, person_box: Box) -> Optional[float]:
+        """How well a face fits a person box; ``None`` when the face centre is outside it.
+
+        A face normally lies near the top of its person box and close to its horizontal centre.
+        Overlapping people (for example a child sitting in front of an adult) are separated by
+        this position instead of by box area.
+        """
         cx, cy = (face_box[0] + face_box[2]) / 2, (face_box[1] + face_box[3]) / 2
-        best, best_area = None, float("inf")
-        for idx, (x1, y1, x2, y2) in enumerate(person_boxes, start=1):
-            if x1 <= cx <= x2 and y1 <= cy <= y2:
-                area = (x2 - x1) * (y2 - y1)
-                if area < best_area:
-                    best, best_area = idx, area
+        x1, y1, x2, y2 = person_box
+        if not (x1 <= cx <= x2 and y1 <= cy <= y2):
+            return None
+        pw, ph = max(x2 - x1, 1e-6), max(y2 - y1, 1e-6)
+        rel_y = (cy - y1) / ph
+        rel_x = abs(cx - (x1 + x2) / 2) / pw
+        face_h = max(face_box[3] - face_box[1], 1e-6)
+        # A person box is typically several face heights tall; very small ratios mean the box
+        # is barely larger than the face, which is still acceptable.
+        cost = rel_y + 0.5 * rel_x
+        if rel_y > FACE_UPPER_LIMIT:
+            cost += 2.0 * (rel_y - FACE_UPPER_LIMIT)
+        if face_h > ph:
+            cost += 1.0
+        return cost
+
+    @classmethod
+    def _match_person(cls, face_box: Box, person_boxes: List[Box]) -> Optional[int]:
+        """1-based index of the person box that best contains the face."""
+        best, best_cost = None, float("inf")
+        for idx, box in enumerate(person_boxes, start=1):
+            cost = cls._match_cost(face_box, box)
+            if cost is not None and cost < best_cost:
+                best, best_cost = idx, cost
         return best
 
     # ------------------------------------------------------------------ age estimation
     @staticmethod
-    def _estimate(age_net: Any, bgr: np.ndarray, face: Dict[str, Any]) -> Dict[str, Any]:
-        import cv2
-
+    def _crop(bgr: np.ndarray, box: Sequence[float], padding: float) -> np.ndarray:
         h, w = bgr.shape[:2]
-        x1, y1, x2, y2 = face["bbox"]
-        pad_x, pad_y = (x2 - x1) * FACE_PADDING, (y2 - y1) * FACE_PADDING
+        x1, y1, x2, y2 = box
+        pad_x, pad_y = (x2 - x1) * padding, (y2 - y1) * padding
         cx1, cy1 = int(max(0, x1 - pad_x)), int(max(0, y1 - pad_y))
         cx2, cy2 = int(min(w, x2 + pad_x)), int(min(h, y2 + pad_y))
-        crop = bgr[cy1:cy2, cx1:cx2]
+        return bgr[cy1:cy2, cx1:cx2]
 
-        blob = cv2.dnn.blobFromImage(crop, 1.0, (227, 227), AGE_MEAN_BGR, swapRB=False)
-        age_net.setInput(blob)
-        age = summarise_age(np.asarray(age_net.forward()))
+    @classmethod
+    def _estimate(
+        cls,
+        age_net: Any,
+        bgr: np.ndarray,
+        face: Dict[str, Any],
+        person_boxes: Optional[List[Box]] = None,
+        use_mivolo: bool = False,
+    ) -> Dict[str, Any]:
+        import cv2
+
+        if use_mivolo:
+            crop = cls._crop(bgr, face["bbox"], MIVOLO_FACE_PADDING)
+            body = None
+            idx = face.get("person_index")
+            if idx and person_boxes and 0 < idx <= len(person_boxes):
+                body = cls._crop(bgr, person_boxes[idx - 1], 0.0)
+            age_years, disagreement = age_net.predict(crop, body)
+            age = summarise_regression(age_years, disagreement)
+        else:
+            crop = cls._crop(bgr, face["bbox"], FACE_PADDING)
+            blob = cv2.dnn.blobFromImage(crop, 1.0, (227, 227), AGE_MEAN_BGR, swapRB=False)
+            age_net.setInput(blob)
+            age = summarise_age(np.asarray(age_net.forward()))
         return {
             "person_index": face["person_index"],
             "face_bbox": [round(v, 1) for v in face["bbox"]],
@@ -244,7 +369,7 @@ class AgeEstimationDetector(BaseDetector):
                 "persons_without_face": unmatched,
                 "models": {
                     "face_detector": "OpenCV ResNet-10 SSD",
-                    "age_classifier": "Levi & Hassner CNN (Adience, 8 yaş grubu)",
+                    "age_classifier": self._age_model_label,
                 },
             },
         )

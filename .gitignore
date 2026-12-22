@@ -19,5 +19,11 @@ UpgradeLog*.xml
 vb-snake-game/
 img-age-verify-teslim.zip
 *.zip
-models/
+# Model klasörü indirilen dosyaları ve eğitim verisini içerir.
+# Eğitilmiş CNN / Bi-LSTM ağırlıkları ve eğitim raporu repoya dahildir;
+# böylece klonlanan proje eğitim gerektirmeden aynı şekilde çalışır.
+models/*
+!models/ai_cnn.pt
+!models/ai_lstm.pt
+!models/training_report.json
 yolov8n.pt

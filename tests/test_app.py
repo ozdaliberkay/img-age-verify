@@ -21,7 +21,7 @@ def test_index_and_health():
     assert health.status_code == 200
     data = health.get_json()
     assert data["status"] == "ok"
-    assert data["version"] == "0.2.0"
+    assert data["version"] == "0.2.1"
     assert len(data["detectors"]) == 7
     detector_ids = {d["id"] for d in data["detectors"]}
     assert {"person_count_detector", "age_estimation_detector", "frequency_ai_detector"} <= detector_ids

@@ -13,7 +13,7 @@ set "VENV_PY=.venv\Scripts\python.exe"
 
 if exist "%VENV_PY%" goto check_packages
 
-echo [1/3] Sanal ortam (.venv) olusturuluyor...
+echo [1/4] Sanal ortam (.venv) olusturuluyor...
 python -m venv .venv
 if exist "%VENV_PY%" goto check_packages
 py -3 -m venv .venv
@@ -25,16 +25,23 @@ rem requirements.txt degismediyse kurulum atlanir (hizli acilis).
 if not exist ".venv\requirements.kurulu" goto install
 fc /b "requirements.txt" ".venv\requirements.kurulu" >nul 2>&1
 if errorlevel 1 goto install
-goto run
+goto models
 
 :install
-echo [2/3] Kutuphaneler kuruluyor (ilk seferde birkac dakika surebilir)...
+echo [2/4] Kutuphaneler kuruluyor (ilk seferde birkac dakika surebilir)...
 "%VENV_PY%" -m pip install --disable-pip-version-check -r requirements.txt
 if errorlevel 1 goto pip_error
 copy /y "requirements.txt" ".venv\requirements.kurulu" >nul
 
+:models
+rem MiVOLO yas modeli (~118 MB) ve diger indirilebilir modeller uygulama acilmadan hazirlanir.
+rem Dosyalar mevcutsa ve SHA-256 dogruysa indirme yapilmaz.
+echo [3/4] Model dosyalari kontrol ediliyor (MiVOLO yas modeli ilk seferde indirilir, ~118 MB)...
+"%VENV_PY%" scripts\download_models.py
+if errorlevel 1 echo UYARI: Bazi model dosyalari hazirlanamadi. Uygulama yine de baslatiliyor; eksik modeller ilk analizde tekrar indirilmeye calisilir.
+
 :run
-echo [3/3] Uygulama baslatiliyor: http://127.0.0.1:5000
+echo [4/4] Uygulama baslatiliyor: http://127.0.0.1:5000
 echo       Kapatmak icin bu pencerede Ctrl+C'ye basin.
 start "" cmd /c "timeout /t 6 /nobreak >nul & start http://127.0.0.1:5000"
 "%VENV_PY%" app.py

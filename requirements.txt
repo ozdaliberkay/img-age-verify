@@ -7,3 +7,5 @@ ultralytics>=8.0.0
 opencv-python>=4.9,<5
 # US-3 CNN / Bi-LSTM (already pulled in by ultralytics; listed explicitly)
 torch>=2.0
+# US-6: MiVOLO v2 age regression runs as an ONNX model
+onnxruntime>=1.17

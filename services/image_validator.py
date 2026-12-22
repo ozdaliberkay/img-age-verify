@@ -6,7 +6,7 @@ import io
 from dataclasses import dataclass
 from typing import Any, Dict, Set
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from config import Config
 
@@ -98,7 +98,7 @@ def validate_and_extract_image_info(
                 raise ImageValidationError(
                     f"Desteklenmeyen görsel formatı ({detected_format or 'Bilinmiyor'})."
                 )
-            width, height = img.size
+            width, height = ImageOps.exif_transpose(img).size
             mode = img.mode
             is_animated = bool(getattr(img, "is_animated", False))
             frame_count = int(getattr(img, "n_frames", 1))

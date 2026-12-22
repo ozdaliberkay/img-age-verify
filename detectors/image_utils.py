@@ -7,7 +7,7 @@ import io
 from typing import Tuple
 
 import numpy as np
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 
 class ImageDecodeError(ValueError):
@@ -22,7 +22,9 @@ def decode_rgb(image_bytes: bytes) -> np.ndarray:
         with Image.open(io.BytesIO(image_bytes)) as img:
             img.seek(0)
             img.load()
-            rgb = img.convert("RGB")
+            # Browsers display photos according to the EXIF orientation; analyse the same upright pixels
+            # so faces are not fed sideways to the models and boxes line up with the preview.
+            rgb = ImageOps.exif_transpose(img).convert("RGB")
     # ImportError: ultralytics patches Image.open and may try to import optional HEIF plugins on failure.
     except (UnidentifiedImageError, OSError, SyntaxError, EOFError, ImportError) as exc:
         raise ImageDecodeError("Görüntü okunamadı; dosya bozuk veya geçersiz formatta.") from exc

@@ -1,0 +1,208 @@
+{
+  "cnn": {
+    "best": {
+      "val_accuracy": 0.9665,
+      "precision": 0.9716,
+      "recall": 0.9611,
+      "f1": 0.9663,
+      "confusion_matrix": {
+        "tp": 9611,
+        "tn": 9719,
+        "fp": 281,
+        "fn": 389
+      },
+      "train_loss": 0.0828,
+      "epoch": 6
+    },
+    "history": [
+      {
+        "val_accuracy": 0.9273,
+        "precision": 0.9058,
+        "recall": 0.9538,
+        "f1": 0.9292,
+        "confusion_matrix": {
+          "tp": 9538,
+          "tn": 9008,
+          "fp": 992,
+          "fn": 462
+        },
+        "train_loss": 0.2207,
+        "epoch": 1
+      },
+      {
+        "val_accuracy": 0.9436,
+        "precision": 0.9371,
+        "recall": 0.9512,
+        "f1": 0.9441,
+        "confusion_matrix": {
+          "tp": 9512,
+          "tn": 9361,
+          "fp": 639,
+          "fn": 488
+        },
+        "train_loss": 0.1555,
+        "epoch": 2
+      },
+      {
+        "val_accuracy": 0.9385,
+        "precision": 0.9664,
+        "recall": 0.9086,
+        "f1": 0.9366,
+        "confusion_matrix": {
+          "tp": 9086,
+          "tn": 9684,
+          "fp": 316,
+          "fn": 914
+        },
+        "train_loss": 0.134,
+        "epoch": 3
+      },
+      {
+        "val_accuracy": 0.9516,
+        "precision": 0.9259,
+        "recall": 0.9818,
+        "f1": 0.953,
+        "confusion_matrix": {
+          "tp": 9818,
+          "tn": 9214,
+          "fp": 786,
+          "fn": 182
+        },
+        "train_loss": 0.1143,
+        "epoch": 4
+      },
+      {
+        "val_accuracy": 0.9604,
+        "precision": 0.9549,
+        "recall": 0.9665,
+        "f1": 0.9606,
+        "confusion_matrix": {
+          "tp": 9665,
+          "tn": 9543,
+          "fp": 457,
+          "fn": 335
+        },
+        "train_loss": 0.0963,
+        "epoch": 5
+      },
+      {
+        "val_accuracy": 0.9665,
+        "precision": 0.9716,
+        "recall": 0.9611,
+        "f1": 0.9663,
+        "confusion_matrix": {
+          "tp": 9611,
+          "tn": 9719,
+          "fp": 281,
+          "fn": 389
+        },
+        "train_loss": 0.0828,
+        "epoch": 6
+      }
+    ],
+    "weights": "models\\ai_cnn.pt"
+  },
+  "lstm": {
+    "best": {
+      "val_accuracy": 0.9125,
+      "precision": 0.914,
+      "recall": 0.9108,
+      "f1": 0.9124,
+      "confusion_matrix": {
+        "tp": 9108,
+        "tn": 9143,
+        "fp": 857,
+        "fn": 892
+      },
+      "train_loss": 0.1907,
+      "epoch": 6
+    },
+    "history": [
+      {
+        "val_accuracy": 0.845,
+        "precision": 0.8276,
+        "recall": 0.8717,
+        "f1": 0.8491,
+        "confusion_matrix": {
+          "tp": 8717,
+          "tn": 8184,
+          "fp": 1816,
+          "fn": 1283
+        },
+        "train_loss": 0.4433,
+        "epoch": 1
+      },
+      {
+        "val_accuracy": 0.8615,
+        "precision": 0.9225,
+        "recall": 0.7893,
+        "f1": 0.8507,
+        "confusion_matrix": {
+          "tp": 7893,
+          "tn": 9337,
+          "fp": 663,
+          "fn": 2107
+        },
+        "train_loss": 0.3208,
+        "epoch": 2
+      },
+      {
+        "val_accuracy": 0.8907,
+        "precision": 0.906,
+        "recall": 0.8718,
+        "f1": 0.8886,
+        "confusion_matrix": {
+          "tp": 8718,
+          "tn": 9096,
+          "fp": 904,
+          "fn": 1282
+        },
+        "train_loss": 0.2729,
+        "epoch": 3
+      },
+      {
+        "val_accuracy": 0.8992,
+        "precision": 0.914,
+        "recall": 0.8813,
+        "f1": 0.8974,
+        "confusion_matrix": {
+          "tp": 8813,
+          "tn": 9171,
+          "fp": 829,
+          "fn": 1187
+        },
+        "train_loss": 0.2386,
+        "epoch": 4
+      },
+      {
+        "val_accuracy": 0.9061,
+        "precision": 0.9255,
+        "recall": 0.8833,
+        "f1": 0.9039,
+        "confusion_matrix": {
+          "tp": 8833,
+          "tn": 9289,
+          "fp": 711,
+          "fn": 1167
+        },
+        "train_loss": 0.2109,
+        "epoch": 5
+      },
+      {
+        "val_accuracy": 0.9125,
+        "precision": 0.914,
+        "recall": 0.9108,
+        "f1": 0.9124,
+        "confusion_matrix": {
+          "tp": 9108,
+          "tn": 9143,
+          "fp": 857,
+          "fn": 892
+        },
+        "train_loss": 0.1907,
+        "epoch": 6
+      }
+    ],
+    "weights": "models\\ai_lstm.pt"
+  }
+}

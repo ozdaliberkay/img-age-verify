@@ -15,7 +15,7 @@ class Config:
     """Base configuration. Every tunable value lives here (no magic numbers inside detectors)."""
 
     APP_NAME = "Görsel Doğrulama & Analiz Platformu"
-    APP_VERSION = "0.2.0"
+    APP_VERSION = "0.2.1"
     SECRET_KEY = os.environ.get("SECRET_KEY", "dev-secret-key-change-in-prod")
     MAX_CONTENT_LENGTH = 16 * 1024 * 1024  # 16 MB max upload size
 

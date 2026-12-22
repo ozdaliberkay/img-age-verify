@@ -47,6 +47,12 @@ MODEL_FILES: Dict[str, ModelFile] = {
         f"{_AGE_REPO}/age_deploy.prototxt",
         "af2a268d12bda7821140461319828a8560ce7739db9568d6b3827a60487a6333",
     ),
+    # MiVOLO v2 age regression (Apache-2.0), ONNX export of iitolstykh/mivolo_v2
+    "mivolo_age_model": ModelFile(
+        "mivolo_v2_age.onnx",
+        "https://huggingface.co/Sam-Apostel/mivolo-v2-age-onnx/resolve/main/mivolo_v2_age.onnx",
+        "2db5e05be33b3f120518a86f29a4a65eb0a01c2967219b8787a7dead9b796951",
+    ),
 }
 
 
@@ -69,7 +75,15 @@ def ensure_model_file(key: str, model_dir: str | None = None, allow_download: bo
     allow_download = Config.AGE_MODEL_AUTO_DOWNLOAD if allow_download is None else allow_download
     path = os.path.join(model_dir, spec.filename)
     if os.path.isfile(path):
-        return path
+        if _sha256(path) == spec.sha256:
+            return path
+        if not allow_download:
+            raise ModelDownloadError(
+                f"Model dosyası bozuk (SHA-256 uyuşmuyor): {spec.filename}. "
+                "Yeniden indirmek için: python scripts/download_models.py"
+            )
+        # A truncated or modified local copy is replaced by a verified download.
+        os.remove(path)
     if not allow_download:
         raise ModelDownloadError(
             f"Model dosyası eksik: {spec.filename}. İndirmek için: python scripts/download_models.py"
