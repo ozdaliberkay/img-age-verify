@@ -41,7 +41,7 @@ Ağırlık yoksa ilgili kart “Model yok” durumunda görünür, uygulama çal
 3. En-boy oranı yüz için uygun olmayan tespitler elenir. Her yüz, merkezini içeren ve yüzün üst bölgesinde kaldığı kişi kutusuyla eşleştirilir; yüzü görünmeyen kişiler ayrıca raporlanır; 18 yaş altı sayılır.
 4. Görüntüler EXIF yön bilgisine göre düzeltilerek analiz edilir; böylece tarayıcıdaki önizlemeyle aynı yönde işlenir.
 
-MiVOLO v2 dosyası `models/mivolo_v2_age.onnx` yaklaşık 118 MB olduğu için GitHub'ın 100 MB dosya sınırını aşar ve repoya eklenmez. Windows'ta `baslat.bat`, uygulama açılmadan önce bu dosyayı, yüz tespiti ve yedek yaş modeli dosyalarını indirir. Elle kurulumda aynı işlem için `python scripts/download_models.py` çalıştırılır. İndirilen dosyalar ve diskte zaten bulunan model dosyaları SHA-256 ile doğrulanır; bozuk dosya yeniden indirilir. Model uygulama açılırken indirilemezse ilk analizde yeniden denenir. MiVOLO yine yüklenemezse yaş tahmini eski Levi & Hassner modeliyle sürer.
+MiVOLO v2 dosyası `models/mivolo_v2_age.onnx` yaklaşık 118 MB olduğu için GitHub'ın 100 MB dosya sınırını aşar ve repoya eklenmez. **Bu dosyanın ve repoda bulunmayan diğer modellerin ilk indirilmesi için internet bağlantısı gerekir.** Dosyalar bir kez indirildikten sonra yaş tahmini internet olmadan MiVOLO ile çalışır. İnternet yoksa ve MiVOLO daha önce indirilmemişse yaş tahmini eski Levi & Hassner modeline döner; bu modelin tahminleri daha az güvenilirdir. Windows'ta `baslat.bat`, uygulama açılmadan önce bu dosyayı, yüz tespiti ve yedek yaş modeli dosyalarını indirir. Elle kurulumda aynı işlem için `python scripts/download_models.py` çalıştırılır. İndirilen dosyalar ve diskte zaten bulunan model dosyaları SHA-256 ile doğrulanır; bozuk dosya yeniden indirilir. Model uygulama açılırken indirilemezse ilk analizde yeniden denenir. MiVOLO yine yüklenemezse yaş tahmini eski Levi & Hassner modeliyle sürer.
 
 ### Klasik Yöntemlerle Sahtecilik Tespiti — US-2 (`OpenCVForgeryDetector`)
 Yapay zekâ kullanmadan **kopyala-yapıştır (copy-move)** sahteciliğini bulur: görselin bir bölgesi kopyalanıp aynı görselde başka yere yapıştırılmış mı?
@@ -92,6 +92,8 @@ models/ (CNN ve Bi-LSTM ağırlıkları repoda; MiVOLO ve diğer indirilen model
 - Test senaryoları: `docs/TEST_CASES_US3_US6.md`, `docs/STD_US2_KLASIK_SAHTECILIK.md` (US-2 STD, 8 test case).
 
 ## Kurulum ve Çalıştırma
+
+> **İlk kurulum için internet bağlantısı gerekir.** Python kütüphaneleri (`pip install`) ve repoda bulunmayan model dosyaları internet üzerinden indirilir. İndirilen modeller yaklaşık 170 MB'tır; bunun yaklaşık 118 MB'ı MiVOLO v2 yaş modelidir. Kurulum ve indirme tamamlandıktan sonra uygulama internet bağlantısı olmadan çalışır.
 
 ### Windows – hızlı başlangıç
 1. Zip'i açın ve `app.py` dosyasının bulunduğu klasörde **`baslat.bat`** dosyasına çift tıklayın.
