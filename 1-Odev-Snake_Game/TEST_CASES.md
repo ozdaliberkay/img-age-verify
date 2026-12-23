@@ -1,6 +1,6 @@
 # Snake_Game — Test Case Dokümanı
 
-Bu doküman, hocanın verdiği orijinal **Snake_Game** projesinin (`Form1.vb` oyun mantığı; `Backup` ile aynı) manuel QA doğrulaması için **5 adet** test senaryosu içerir.
+Bu doküman, hocanın verdiği orijinal **Snake_Game** projesinin (`Form1.vb` oyun mantığı) manuel QA doğrulaması için **5 adet** test senaryosu içerir.
 
 **Çözüm yolu:** `1-Odev-Snake_Game/Snake_Game.sln`  
 **Proje:** `Snake_Game/Snake_Game.vbproj`  
