@@ -13,16 +13,17 @@ import os
 import subprocess
 import sys
 from collections import Counter
-from typing import Dict, List
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCES = ["app.py", "config.py", "detectors", "services", "scripts"]
 DOCS = os.path.join(ROOT, "docs")
 IMG = os.path.join(DOCS, "img")
 
+COMMENT_PCT_LABEL = "% Yorum"
+
 # SourceMonitor default "expected ranges" used to normalise the Kiviat axes.
 KIVIAT_RANGES = {
-    "% Yorum": (8, 20),
+    COMMENT_PCT_LABEL: (8, 20),
     "Ort. karmaşıklık": (2, 4),
     "Maks. karmaşıklık": (2, 8),
     "Ort. blok derinliği": (0.9, 2.2),
@@ -32,7 +33,7 @@ KIVIAT_RANGES = {
 }
 
 
-def python_files() -> List[str]:
+def python_files() -> list[str]:
     files = []
     for src in SOURCES:
         path = os.path.join(ROOT, src)
@@ -59,39 +60,48 @@ def block_depths(tree: ast.AST) -> Counter:
     return hist
 
 
-def collect() -> Dict[str, object]:
+def _read_source(path: str) -> str:
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
+def _scan_file(path: str, totals: dict[str, int], hist: Counter) -> tuple[list, dict[str, object]]:
     from radon.complexity import cc_visit
     from radon.metrics import mi_visit
     from radon.raw import analyze
 
+    code = _read_source(path)
+    raw = analyze(code)
+    items = cc_visit(code)
+    funcs = [b for b in items if b.letter in ("F", "M")]
+    totals["sloc"] += raw.sloc
+    totals["comments"] += raw.comments + raw.multi
+    totals["classes"] += sum(1 for b in items if b.letter == "C")
+    totals["methods"] += len(funcs)
+    hist += block_depths(ast.parse(code))
+    file_row = {
+        "file": os.path.relpath(path, ROOT),
+        "sloc": raw.sloc,
+        "mi": mi_visit(code, multi=True),
+        "max_cc": max((b.complexity for b in funcs), default=0),
+    }
+    return funcs, file_row
+
+
+def collect() -> dict[str, object]:
     files = python_files()
     blocks, per_file, hist = [], [], Counter()
     totals = {"sloc": 0, "comments": 0, "classes": 0, "methods": 0}
     for path in files:
-        code = open(path, encoding="utf-8").read()
-        raw = analyze(code)
-        items = cc_visit(code)
-        funcs = [b for b in items if b.letter in ("F", "M")]
+        funcs, file_row = _scan_file(path, totals, hist)
         blocks += funcs
-        totals["sloc"] += raw.sloc
-        totals["comments"] += raw.comments + raw.multi
-        totals["classes"] += sum(1 for b in items if b.letter == "C")
-        totals["methods"] += len(funcs)
-        hist += block_depths(ast.parse(code))
-        per_file.append(
-            {
-                "file": os.path.relpath(path, ROOT),
-                "sloc": raw.sloc,
-                "mi": mi_visit(code, multi=True),
-                "max_cc": max((b.complexity for b in funcs), default=0),
-            }
-        )
+        per_file.append(file_row)
 
     complexities = [b.complexity for b in blocks]
     depth_total = sum(hist.values()) or 1
     lines = [b.endline - b.lineno + 1 for b in blocks]
     metrics = {
-        "% Yorum": 100 * totals["comments"] / max(totals["sloc"], 1),
+        COMMENT_PCT_LABEL: 100 * totals["comments"] / max(totals["sloc"], 1),
         "Ort. karmaşıklık": sum(complexities) / max(len(complexities), 1),
         "Maks. karmaşıklık": max(complexities, default=0),
         "Ort. blok derinliği": sum(d * n for d, n in hist.items()) / depth_total,
@@ -103,7 +113,7 @@ def collect() -> Dict[str, object]:
     return {"metrics": metrics, "files": per_file, "hist": hist, "worst": worst, "totals": totals}
 
 
-def draw(data: Dict[str, object]) -> None:
+def draw(data: dict[str, object]) -> None:
     import matplotlib
 
     matplotlib.use("Agg")
@@ -139,7 +149,7 @@ def draw(data: Dict[str, object]) -> None:
     plt.close(fig)
 
     hist = data["hist"]
-    depths = list(range(0, max(hist) + 1))
+    depths = list(range(max(hist) + 1))
     fig, ax = plt.subplots(figsize=(6.4, 3.2))
     ax.bar(depths, [hist.get(d, 0) for d in depths], color="#0b57d0")
     ax.set_xlabel("Blok derinliği")
@@ -153,34 +163,52 @@ def draw(data: Dict[str, object]) -> None:
 
 def duplication_score() -> str:
     try:
-        out = subprocess.run(
+        completed = subprocess.run(  # noqa: S603 - fixed argv: current interpreter + pylint module
             [sys.executable, "-m", "pylint", "--disable=all", "--enable=duplicate-code",
              "--min-similarity-lines=6", *SOURCES],
-            cwd=ROOT, capture_output=True, text=True, timeout=300,
-        ).stdout
-        line = next((l for l in out.splitlines() if "rated at" in l), "")
+            check=False,
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+        line = next((item for item in completed.stdout.splitlines() if "rated at" in item), "")
         return line.split("rated at")[-1].split("(")[0].strip() or "?"
-    except Exception:  # pylint not installed
+    except (OSError, subprocess.SubprocessError, ValueError):  # pylint not installed
         return "pylint kurulu değil"
 
 
 def _in_range(key: str, value: float) -> bool:
     """Comments: more is fine (low is the problem). Every other metric: high is the problem."""
     lo, hi = KIVIAT_RANGES[key]
-    return value >= lo if key == "% Yorum" else value <= hi
+    return value >= lo if key == COMMENT_PCT_LABEL else value <= hi
 
 
-def write_markdown(data: Dict[str, object]) -> None:
+def _method_label(block: object) -> str:
+    classname = getattr(block, "classname", None)
+    name = getattr(block, "name", "")
+    return f"{classname}.{name}" if classname else str(name)
+
+
+def _over_limit_note(worst: list) -> str:
+    over_limit = [f"`{_method_label(b)}` ({b.complexity})" for b in worst if b.complexity > 8]
+    if over_limit:
+        return "McCabe 8 sınırını aşan metotlar: " + ", ".join(over_limit) + "."
+    return "Tüm metotlar McCabe 8 sınırının içindedir."
+
+
+def write_markdown(data: dict[str, object]) -> None:
     m, t = data["metrics"], data["totals"]
     rows = "\n".join(
         f"| {k} | {v:.2f} | {KIVIAT_RANGES[k][0]} – {KIVIAT_RANGES[k][1]} | "
         f"{'✅' if _in_range(k, v) else '⚠️'} |"
         for k, v in m.items()
     )
-    worst = "\n".join(f"| `{b.classname + '.' if getattr(b, 'classname', None) else ''}{b.name}` | {b.complexity} |" for b in data["worst"])
+    worst = "\n".join(f"| `{_method_label(b)}` | {b.complexity} |" for b in data["worst"])
     files = "\n".join(
         f"| `{f['file']}` | {f['sloc']} | {f['mi']:.1f} | {f['max_cc']} |" for f in data["files"]
     )
+    over_note = _over_limit_note(data["worst"])
     md = f"""# Yazılım Kalite Raporu
 
 > Bu dosya `python scripts/quality_report.py` ile otomatik üretilir. SonarQube için
@@ -215,8 +243,7 @@ def write_markdown(data: Dict[str, object]) -> None:
 
 ## Notlar
 
-- Sınırı aşan iki metot (`MetadataAIDetector.analyze`, `validate_and_extract_image_info`) v0.1 kapsamındaki
-  US-1 / US-4 koduna aittir; v0.2'de eklenen modüllerin tamamı McCabe ≤ 10 (A/B) seviyesindedir.
+- {over_note}
 - Tekrarlanan kod yok: görüntü çözme (`image_utils`), sonuç oluşturma (`BaseDetector.make_result / error_result`)
   ve CNN/LSTM çıkarımı (`TorchClassifierDetector`, Template Method) tek yerde toplanmıştır.
 - Ağır modeller `ModelManager` (thread-safe Singleton) ile süreç başına bir kez yüklenir.

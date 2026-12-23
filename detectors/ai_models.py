@@ -13,7 +13,7 @@ PyTorch is imported lazily so the rest of the application runs without it.
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any
 
 import numpy as np
 from PIL import Image
@@ -35,7 +35,7 @@ def preprocess(rgb: np.ndarray, input_size: int) -> np.ndarray:
 
 def build_model(arch: str, input_size: int) -> Any:
     """Factory that builds an untrained model for the given architecture name."""
-    import torch.nn as nn
+    from torch import nn
 
     class ForgeryCNN(nn.Module):
         """Compact VGG-style CNN: 3 conv blocks -> global average pooling -> classifier."""
@@ -58,7 +58,7 @@ def build_model(arch: str, input_size: int) -> Any:
             self.pool = nn.AdaptiveAvgPool2d(1)
             self.classifier = nn.Sequential(nn.Flatten(), nn.Dropout(0.3), nn.Linear(128, 1))
 
-        def forward(self, x):  # noqa: D401 - torch convention
+        def forward(self, x):
             return self.classifier(self.pool(self.features(x))).squeeze(1)
 
     class ForgeryLSTM(nn.Module):
@@ -83,7 +83,7 @@ def build_model(arch: str, input_size: int) -> Any:
     raise ValueError(f"Bilinmeyen mimari: {arch}. Seçenekler: {', '.join(ARCHITECTURES)}")
 
 
-def save_checkpoint(model: Any, path: str, arch: str, input_size: int, metrics: Dict[str, Any]) -> None:
+def save_checkpoint(model: Any, path: str, arch: str, input_size: int, metrics: dict[str, Any]) -> None:
     """Persist weights together with the metadata needed to rebuild the model."""
     import torch
 
@@ -93,11 +93,11 @@ def save_checkpoint(model: Any, path: str, arch: str, input_size: int, metrics: 
     )
 
 
-def load_checkpoint(path: str, expected_arch: str) -> Dict[str, Any]:
+def load_checkpoint(path: str, expected_arch: str) -> dict[str, Any]:
     """Load a checkpoint, rebuild the model in eval mode and return {'model', 'input_size', 'metrics'}."""
     import torch
 
-    ckpt = torch.load(path, map_location="cpu", weights_only=False)
+    ckpt = torch.load(path, map_location="cpu", weights_only=True)
     arch = ckpt.get("arch")
     if arch != expected_arch:
         raise ValueError(f"Ağırlık dosyası '{arch}' mimarisine ait, beklenen '{expected_arch}'.")

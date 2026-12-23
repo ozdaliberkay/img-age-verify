@@ -1,0 +1,20 @@
+target-version = "py310"
+line-length = 120
+
+[lint]
+select = [
+    "E", "F", "W", "I", "UP", "B", "SIM", "S", "BLE",
+    "RUF012", "RUF022", "RUF100", "RUF059",
+    "PLW", "PIE", "PYI",
+]
+ignore = [
+    "RUF046",
+]
+
+[lint.per-file-ignores]
+"detectors/*.py" = ["BLE001"]
+"services/analysis_service.py" = ["BLE001"]
+"scripts/download_models.py" = ["BLE001"]
+"scripts/quality_report.py" = ["BLE001"]
+"tests/**" = ["S101"]
+"1-Odev-Snake_Game/**" = ["ALL"]

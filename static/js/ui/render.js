@@ -77,8 +77,9 @@ export function renderPeople(people, results) {
         : emptyState("face_retouching_off", ageResult?.summary || "Yüz bulunamadı.");
 
     const noFace = (ageResult?.details?.persons_without_face || []);
+    const noFaceLabels = noFace.map((i) => `#${i}`).join(", ");
     const note = noFace.length
-        ? `<div class="callout"><span class="msr">visibility_off</span><div>Yüzü görünmeyen kişiler: ${noFace.map((i) => `#${i}`).join(", ")}. Bu kişiler için yaş tahmini yapılamadı.</div></div>`
+        ? `<div class="callout"><span class="msr">visibility_off</span><div>Yüzü görünmeyen kişiler: ${noFaceLabels}. Bu kişiler için yaş tahmini yapılamadı.</div></div>`
         : "";
 
     panel.innerHTML = tiles + problems + cards + note;
@@ -111,13 +112,18 @@ export function renderAI(overall, results) {
     const modules = AI_IDS.map((id) => byId(results, id)).filter(Boolean);
     const notReady = modules.filter((r) => r.status === "not_ready");
 
+    const voteBars = (overall.votes || [])
+        .map((v) => meter(`${v.name} (ağırlık ${v.weight})`, v.score))
+        .join("");
+    const voteMode = overall.metadata_evidence ? "metadata kanıtı öncelikli" : "soft voting";
     const votes = (overall.votes || []).length
-        ? `<div class="module is-muted"><div class="module-head"><h4>Ağırlıklı oylama</h4><span class="module-meta">${overall.metadata_evidence ? "metadata kanıtı öncelikli" : "soft voting"}</span></div>
-            ${overall.votes.map((v) => meter(`${v.name} (ağırlık ${v.weight})`, v.score)).join("")}</div>`
+        ? `<div class="module is-muted"><div class="module-head"><h4>Ağırlıklı oylama</h4><span class="module-meta">${voteMode}</span></div>
+            ${voteBars}</div>`
         : "";
 
+    const notReadyNames = notReady.map((r) => esc(r.details.algorithm)).join(" ve ");
     const hint = notReady.length
-        ? `<div class="callout"><span class="msr">model_training</span><div>${notReady.map((r) => esc(r.details.algorithm)).join(" ve ")} modeli henüz eğitilmemiş. Eğitmek için:<br><code>python scripts/train_ai_detectors.py --data &lt;CIFAKE_klasörü&gt;</code></div></div>`
+        ? `<div class="callout"><span class="msr">model_training</span><div>${notReadyNames} modeli henüz eğitilmemiş. Eğitmek için:<br><code>python scripts/train_ai_detectors.py --data &lt;CIFAKE_klasörü&gt;</code></div></div>`
         : "";
 
     panel.innerHTML = votes + hint + modules.map(aiModule).join("");
@@ -152,7 +158,9 @@ function meter(label, score) {
 
 function findings(r) {
     const items = (r.findings || []).filter((f) => f !== r.summary);
-    return items.length ? `<ul>${items.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>` : "";
+    if (!items.length) return "";
+    const listItems = items.map((f) => `<li>${esc(f)}</li>`).join("");
+    return `<ul>${listItems}</ul>`;
 }
 
 // ------------------------------------------------------------------ classical forgery (US-2)
@@ -175,11 +183,13 @@ export function renderForgery(results) {
         <div class="module-meta" style="margin-top:6px">Bir bölgenin kopya sayılması için en az ${esc(d.min_inliers)} tutarlı eşleşme (RANSAC inlier) gerekir.</div>`
         : "";
 
-    const list = regions.length
-        ? `<div class="region-list">${regions.map(regionItem).join("")}</div>`
-        : r.status === "completed" && r.score != null
-            ? emptyState("gpp_good", "Görselin içinde birbirinin kopyası olan bölge bulunamadı.")
-            : "";
+    let list = "";
+    if (regions.length) {
+        const regionHtml = regions.map(regionItem).join("");
+        list = `<div class="region-list">${regionHtml}</div>`;
+    } else if (r.status === "completed" && r.score != null) {
+        list = emptyState("gpp_good", "Görselin içinde birbirinin kopyası olan bölge bulunamadı.");
+    }
 
     panel.innerHTML = `
         <article class="module ${r.status !== "completed" ? "is-muted" : ""}">
@@ -196,7 +206,12 @@ export function renderForgery(results) {
 }
 
 function algoRow(a) {
-    const result = a.error ? "çalışmadı" : a.detected ? "kopya var" : "temiz";
+    let result = "temiz";
+    if (a.error) {
+        result = "çalışmadı";
+    } else if (a.detected) {
+        result = "kopya var";
+    }
     return `<tr class="${a.detected ? "is-hit" : ""}"><td>${esc(a.algorithm)}</td><td>${esc(a.keypoints)}</td><td>${esc(a.candidate_pairs)}</td><td>${esc(a.best_inliers)}</td><td>${esc(result)}</td></tr>`;
 }
 
@@ -219,8 +234,9 @@ export function renderMetadata(results) {
         return;
     }
     const fields = Object.entries(r.details?.extracted_fields || {});
+    const rows = fields.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
     const table = fields.length
-        ? `<table class="kv-table"><tbody>${fields.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</tbody></table>`
+        ? `<table class="kv-table"><tbody>${rows}</tbody></table>`
         : emptyState("description", "Dosyada okunabilir metadata alanı yok.");
     $("panel-meta").innerHTML = `
         <article class="module">

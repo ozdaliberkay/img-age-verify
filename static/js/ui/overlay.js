@@ -5,13 +5,14 @@ const FACE_COLOR = () => getComputedStyle(document.documentElement).getPropertyV
 const FORGERY_COLOR = () => getComputedStyle(document.documentElement).getPropertyValue("--forgery").trim();
 
 export class Overlay {
+    people = { person_boxes: [], faces: [] };
+    forgery = { regions: [], lines: [] };
+    show = { persons: true, faces: true, forgery: true };
+    highlight = null;
+
     constructor(img, canvas) {
         this.img = img;
         this.canvas = canvas;
-        this.people = { person_boxes: [], faces: [] };
-        this.forgery = { regions: [], lines: [] };
-        this.show = { persons: true, faces: true, forgery: true };
-        this.highlight = null;
         new ResizeObserver(() => this.draw()).observe(img);
     }
 
@@ -55,13 +56,19 @@ export class Overlay {
         if (this.show.forgery) this.#drawForgery(ctx, s);
         if (this.show.persons) {
             (this.people.person_boxes || []).forEach((det, i) => {
-                this.#box(ctx, det.bbox, s, PERSON_COLOR(), `Kişi ${i + 1}`, [6, 4], 2);
+                this.#box(ctx, det.bbox, s, { color: PERSON_COLOR(), label: `Kişi ${i + 1}`, dash: [6, 4], width: 2 });
             });
         }
         if (this.show.faces) {
             (this.people.faces || []).forEach((face, i) => {
                 const active = this.highlight === i;
-                this.#box(ctx, face.face_bbox, s, FACE_COLOR(), `~${face.age_estimate} yaş`, [], active ? 4 : 2.5, "below");
+                this.#box(ctx, face.face_bbox, s, {
+                    color: FACE_COLOR(),
+                    label: `~${face.age_estimate} yaş`,
+                    dash: [],
+                    width: active ? 4 : 2.5,
+                    labelPos: "below",
+                });
             });
         }
     }
@@ -82,12 +89,22 @@ export class Overlay {
         this.forgery.regions.forEach((g) => {
             // When the paste seam is not clear enough, the two regions are shown without claiming which is the copy.
             const known = g.direction_known !== false;
-            this.#box(ctx, g.source_bbox, s, color, known ? `Kaynak #${g.index}` : `Bölge #${g.index}-A`, [5, 4], 2);
-            this.#box(ctx, g.target_bbox, s, color, known ? `Kopya #${g.index}` : `Bölge #${g.index}-B`, known ? [] : [5, 4], 2.5);
+            this.#box(ctx, g.source_bbox, s, {
+                color,
+                label: known ? `Kaynak #${g.index}` : `Bölge #${g.index}-A`,
+                dash: [5, 4],
+                width: 2,
+            });
+            this.#box(ctx, g.target_bbox, s, {
+                color,
+                label: known ? `Kopya #${g.index}` : `Bölge #${g.index}-B`,
+                dash: known ? [] : [5, 4],
+                width: 2.5,
+            });
         });
     }
 
-    #box(ctx, bbox, s, color, label, dash, width, labelPos = "above") {
+    #box(ctx, bbox, s, { color, label, dash = [], width = 2, labelPos = "above" }) {
         const [x1, y1, x2, y2] = bbox.map((v) => v * s);
         ctx.save();
         ctx.strokeStyle = color;
@@ -99,7 +116,12 @@ export class Overlay {
         ctx.font = "600 12px Inter, system-ui, sans-serif";
         const tw = ctx.measureText(label).width + 12;
         // Person labels sit above the box, face labels below it, so the two never overlap.
-        const ly = labelPos === "below" ? y2 + 2 : y1 > 22 ? y1 - 22 : y1 + 2;
+        let ly;
+        if (labelPos === "below") {
+            ly = y2 + 2;
+        } else {
+            ly = y1 > 22 ? y1 - 22 : y1 + 2;
+        }
         ctx.fillStyle = color;
         ctx.beginPath();
         ctx.roundRect(x1, ly, tw, 20, 4);

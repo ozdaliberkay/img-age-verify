@@ -15,7 +15,9 @@ Both networks are loaded once through the Singleton ModelManager.
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+import logging
+from collections.abc import Callable, Sequence
+from typing import Any
 
 import numpy as np
 
@@ -25,7 +27,7 @@ from detectors.image_utils import ImageDecodeError, decode_rgb, rgb_to_bgr
 from detectors.model_downloader import ensure_model_file
 from detectors.model_manager import ModelManager
 
-AGE_BUCKETS: Tuple[str, ...] = ("0-2", "4-6", "8-12", "15-20", "25-32", "38-43", "48-53", "60-100")
+AGE_BUCKETS: tuple[str, ...] = ("0-2", "4-6", "8-12", "15-20", "25-32", "38-43", "48-53", "60-100")
 AGE_MIDPOINTS = np.array([1, 5, 10, 17.5, 28.5, 40.5, 50.5, 70], dtype=np.float32)
 AGE_MEAN_BGR = (78.4263377603, 87.7689143744, 114.895847746)
 FACE_MEAN_BGR = (104.0, 117.0, 123.0)
@@ -46,11 +48,12 @@ MIVOLO_MODEL_KEY = "mivolo_v2_age"
 AGE_BUCKET_LIMITS = (3.5, 7.5, 13.5, 22.5, 35.5, 45.5, 56.5)
 # The original Adience labels leave gaps (for example 54-59). Regression ages can fall into
 # those gaps, so the regression report uses ranges that cover every age without a gap.
-REGRESSION_BUCKETS: Tuple[str, ...] = ("0-3", "4-7", "8-13", "14-22", "23-35", "36-45", "46-56", "57-100")
+REGRESSION_BUCKETS: tuple[str, ...] = ("0-3", "4-7", "8-13", "14-22", "23-35", "36-45", "46-56", "57-100")
 MIVOLO_LABEL = "MiVOLO v2 (yaş regresyonu)"
 LEVI_LABEL = "Levi & Hassner CNN (Adience, 8 yaş grubu)"
+LOGGER = logging.getLogger(__name__)
 
-Box = List[float]
+Box = list[float]
 
 
 def _load_face_net() -> Any:
@@ -79,7 +82,7 @@ def bucket_for_age(age: float) -> int:
     return len(AGE_BUCKETS) - 1
 
 
-def summarise_regression(age: float, disagreement: float) -> Dict[str, Any]:
+def summarise_regression(age: float, disagreement: float) -> dict[str, Any]:
     """Turn a regression age into the same report format as the bucket classifier."""
     age = float(np.clip(age, 0.0, 100.0))
     top = bucket_for_age(age)
@@ -95,7 +98,7 @@ def summarise_regression(age: float, disagreement: float) -> Dict[str, Any]:
         "confidence": round(confidence, 4),
         "is_minor": age < ADULT_AGE,
         "bucket_probabilities": [
-            {"range": b, "p": round(float(p), 4)} for b, p in zip(REGRESSION_BUCKETS, weights)
+            {"range": b, "p": round(float(p), 4)} for b, p in zip(REGRESSION_BUCKETS, weights, strict=True)
         ],
     }
 
@@ -116,7 +119,7 @@ def iou(a: Sequence[float], b: Sequence[float]) -> float:
     return inter / area if area > 0 else 0.0
 
 
-def summarise_age(probs: np.ndarray) -> Dict[str, Any]:
+def summarise_age(probs: np.ndarray) -> dict[str, Any]:
     """Turn 8 bucket probabilities into an age estimate, range and confidence."""
     probs = np.asarray(probs, dtype=np.float32).ravel()
     probs = probs / max(float(probs.sum()), 1e-9)
@@ -128,7 +131,9 @@ def summarise_age(probs: np.ndarray) -> Dict[str, Any]:
         "confidence": round(float(probs[top]), 4),
         "is_minor": estimate < ADULT_AGE,
         # List (not dict) so the age-group order survives JSON serialisation.
-        "bucket_probabilities": [{"range": b, "p": round(float(p), 4)} for b, p in zip(AGE_BUCKETS, probs)],
+        "bucket_probabilities": [
+            {"range": b, "p": round(float(p), 4)} for b, p in zip(AGE_BUCKETS, probs, strict=True)
+        ],
     }
 
 
@@ -143,11 +148,11 @@ class AgeEstimationDetector(BaseDetector):
 
     def __init__(
         self,
-        model_manager: Optional[ModelManager] = None,
-        face_conf: Optional[float] = None,
+        model_manager: ModelManager | None = None,
+        face_conf: float | None = None,
         face_net_loader: Callable[[], Any] = _load_face_net,
-        age_net_loader: Optional[Callable[[], Any]] = None,
-        mivolo_loader: Optional[Callable[[], Any]] = None,
+        age_net_loader: Callable[[], Any] | None = None,
+        mivolo_loader: Callable[[], Any] | None = None,
     ) -> None:
         self.model_manager = model_manager or ModelManager()
         self.face_conf = Config.FACE_DETECT_CONF if face_conf is None else float(face_conf)
@@ -165,15 +170,15 @@ class AgeEstimationDetector(BaseDetector):
                 model = self.model_manager.get_or_load(MIVOLO_MODEL_KEY, self._mivolo_loader)
                 self._age_model_label = MIVOLO_LABEL
                 return model, True
-            except Exception:
+            except Exception as exc:  # pylint: disable=broad-exception-caught
                 # MiVOLO could not be downloaded or loaded; continue with the bucket classifier.
-                pass
+                LOGGER.warning("MiVOLO yüklenemedi, kova sınıflandırıcı kullanılacak: %s", exc)
         model = self.model_manager.get_or_load(AGE_MODEL_KEY, self._age_net_loader)
         self._age_model_label = LEVI_LABEL
         return model, False
 
     # ------------------------------------------------------------------ public API
-    def analyze(self, image_bytes: bytes, context: Optional[Dict[str, Any]] = None) -> DetectorResult:
+    def analyze(self, image_bytes: bytes, context: dict[str, Any] | None = None) -> DetectorResult:
         context = context or {}
         try:
             bgr = rgb_to_bgr(decode_rgb(image_bytes))
@@ -183,25 +188,33 @@ class AgeEstimationDetector(BaseDetector):
         try:
             face_net = self.model_manager.get_or_load(FACE_MODEL_KEY, self._face_net_loader)
             age_net, use_mivolo = self._load_age_model()
-        except Exception as exc:
+        except Exception as exc:  # pylint: disable=broad-exception-caught
             return self.error_result(f"Yaş tahmini modelleri hazırlanamadı: {exc}", ages=[])
 
-        person_boxes: List[Box] = [d["bbox"] for d in context.get("person_detections") or []]
+        person_boxes: list[Box] = [d["bbox"] for d in context.get("person_detections") or []]
         try:
-            faces = self._find_faces(face_net, bgr, person_boxes)
-            people = [
-                self._estimate(age_net, bgr, face, person_boxes, use_mivolo)
-                for face in faces
-            ]
-        except Exception as exc:
+            people = self._estimate_people(face_net, age_net, bgr, person_boxes, use_mivolo)
+        except Exception as exc:  # pylint: disable=broad-exception-caught
             return self.error_result(f"Yaş tahmini sırasında hata oluştu: {exc}", ages=[])
 
-        people.sort(key=lambda p: (p["person_index"] is None, p["person_index"] or 0, p["face_bbox"][0]))
         unmatched_persons = self._persons_without_face(len(person_boxes), people)
         return self._build_result(people, unmatched_persons, len(person_boxes))
 
+    def _estimate_people(
+        self,
+        face_net: Any,
+        age_net: Any,
+        bgr: np.ndarray,
+        person_boxes: list[Box],
+        use_mivolo: bool,
+    ) -> list[dict[str, Any]]:
+        faces = self._find_faces(face_net, bgr, person_boxes)
+        people = [self._estimate(age_net, bgr, face, person_boxes, use_mivolo) for face in faces]
+        people.sort(key=lambda p: (p["person_index"] is None, p["person_index"] or 0, p["face_bbox"][0]))
+        return people
+
     # ------------------------------------------------------------------ face detection
-    def _find_faces(self, face_net: Any, bgr: np.ndarray, person_boxes: List[Box]) -> List[Dict[str, Any]]:
+    def _find_faces(self, face_net: Any, bgr: np.ndarray, person_boxes: list[Box]) -> list[dict[str, Any]]:
         """Run face detection on the whole image and inside every person box, then merge (NMS)."""
         h, w = bgr.shape[:2]
         candidates = self._detect_in_region(face_net, bgr, (0, 0, w, h))
@@ -216,7 +229,9 @@ class AgeEstimationDetector(BaseDetector):
             face["person_index"] = self._match_person(face["bbox"], person_boxes)
         return faces
 
-    def _detect_in_region(self, face_net: Any, bgr: np.ndarray, region: Tuple[int, int, int, int]) -> List[Dict[str, Any]]:
+    def _detect_in_region(
+        self, face_net: Any, bgr: np.ndarray, region: tuple[int, int, int, int]
+    ) -> list[dict[str, Any]]:
         import cv2
 
         rx1, ry1, rx2, ry2 = region
@@ -241,15 +256,15 @@ class AgeEstimationDetector(BaseDetector):
         return found
 
     @staticmethod
-    def _nms(candidates: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        kept: List[Dict[str, Any]] = []
+    def _nms(candidates: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        kept: list[dict[str, Any]] = []
         for cand in sorted(candidates, key=lambda c: c["face_confidence"], reverse=True):
             if all(iou(cand["bbox"], k["bbox"]) < NMS_IOU for k in kept):
                 kept.append(cand)
         return kept
 
     @staticmethod
-    def _match_cost(face_box: Box, person_box: Box) -> Optional[float]:
+    def _match_cost(face_box: Box, person_box: Box) -> float | None:
         """How well a face fits a person box; ``None`` when the face centre is outside it.
 
         A face normally lies near the top of its person box and close to its horizontal centre.
@@ -274,7 +289,7 @@ class AgeEstimationDetector(BaseDetector):
         return cost
 
     @classmethod
-    def _match_person(cls, face_box: Box, person_boxes: List[Box]) -> Optional[int]:
+    def _match_person(cls, face_box: Box, person_boxes: list[Box]) -> int | None:
         """1-based index of the person box that best contains the face."""
         best, best_cost = None, float("inf")
         for idx, box in enumerate(person_boxes, start=1):
@@ -298,10 +313,10 @@ class AgeEstimationDetector(BaseDetector):
         cls,
         age_net: Any,
         bgr: np.ndarray,
-        face: Dict[str, Any],
-        person_boxes: Optional[List[Box]] = None,
+        face: dict[str, Any],
+        person_boxes: list[Box] | None = None,
         use_mivolo: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         import cv2
 
         if use_mivolo:
@@ -326,12 +341,12 @@ class AgeEstimationDetector(BaseDetector):
 
     # ------------------------------------------------------------------ result
     @staticmethod
-    def _persons_without_face(person_count: int, people: List[Dict[str, Any]]) -> List[int]:
+    def _persons_without_face(person_count: int, people: list[dict[str, Any]]) -> list[int]:
         matched = {p["person_index"] for p in people if p["person_index"] is not None}
         return [i for i in range(1, person_count + 1) if i not in matched]
 
     @staticmethod
-    def _describe(people: List[Dict[str, Any]], unmatched: List[int]) -> List[str]:
+    def _describe(people: list[dict[str, Any]], unmatched: list[int]) -> list[str]:
         findings = []
         for n, p in enumerate(people, start=1):
             who = f"Kişi #{p['person_index']}" if p["person_index"] else f"Yüz #{n}"
@@ -343,7 +358,7 @@ class AgeEstimationDetector(BaseDetector):
         return findings
 
     @staticmethod
-    def _summarise(people: List[Dict[str, Any]], minors: int) -> str:
+    def _summarise(people: list[dict[str, Any]], minors: int) -> str:
         if not people:
             return "Görüntüde yaş tahmini yapılabilecek bir yüz bulunamadı."
         ages = ", ".join(f"~{p['age_estimate']}" for p in people)
@@ -352,7 +367,7 @@ class AgeEstimationDetector(BaseDetector):
             summary += f" {minors} kişi 18 yaş altında görünüyor."
         return summary
 
-    def _build_result(self, people: List[Dict[str, Any]], unmatched: List[int], person_count: int) -> DetectorResult:
+    def _build_result(self, people: list[dict[str, Any]], unmatched: list[int], person_count: int) -> DetectorResult:
         minors = sum(1 for p in people if p["is_minor"])
         avg_conf = round(float(np.mean([p["confidence"] for p in people])), 4) if people else None
         return self.make_result(

@@ -3,9 +3,11 @@
 export async function analyzeImage(file) {
     const formData = new FormData();
     formData.append("image", file);
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+    const headers = csrfToken ? { "X-CSRFToken": csrfToken } : {};
     let response;
     try {
-        response = await fetch("/api/analyze", { method: "POST", body: formData });
+        response = await fetch("/api/analyze", { method: "POST", body: formData, headers });
     } catch {
         throw new Error("Sunucuya bağlanılamadı. Uygulamanın çalıştığından emin olun.");
     }

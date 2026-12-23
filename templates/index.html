@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="dark light">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ app_name }} · v{{ app_version }}</title>
     <!-- Design system: Google Material Design 3 tokens (style.css) + Material Symbols icons.
          Fonts are served locally (static/vendor/fonts) so the app also works offline. -->
@@ -34,9 +35,8 @@
     <main id="main" class="page">
         <!-- 1. Upload -->
         <section id="uploadView" class="upload-view" aria-labelledby="uploadTitle">
-            <div id="dropZone" class="drop-zone" tabindex="0" role="button"
-                 aria-describedby="uploadHint" aria-label="Görsel yükle: tıklayın, sürükleyip bırakın veya yapıştırın">
-                <input type="file" id="fileInput" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.tiff,image/*" hidden>
+            <input type="file" id="fileInput" accept=".png,.jpg,.jpeg,.gif,.webp,.bmp,.tiff,image/*" aria-label="Görsel dosyası seç" hidden>
+            <div id="dropZone" class="drop-zone">
                 <span class="drop-icon msr" aria-hidden="true">add_photo_alternate</span>
                 <h2 id="uploadTitle">Analiz edilecek görseli bırakın</h2>
                 <p id="uploadHint">PNG, JPG, GIF, WEBP, BMP, TIFF · en fazla 16 MB · <kbd>Ctrl</kbd>+<kbd>V</kbd> ile yapıştırabilirsiniz</p>
@@ -89,21 +89,22 @@
                 <div class="card viewer-card">
                     <div class="viewer" id="viewer">
                         <img id="previewImage" alt="Yüklenen görsel">
-                        <canvas id="overlayCanvas" aria-hidden="true"></canvas>
+                        <canvas id="overlayCanvas"></canvas>
                     </div>
-                    <div class="viewer-controls" role="group" aria-label="Görsel üzerindeki katmanlar">
+                    <fieldset class="viewer-controls">
+                        <legend class="sr-only">Görsel üzerindeki katmanlar</legend>
                         <label class="filter-chip"><input type="checkbox" id="togglePersons" checked><span class="msr">person</span>Kişi kutuları</label>
                         <label class="filter-chip"><input type="checkbox" id="toggleFaces" checked><span class="msr">face</span>Yüzler &amp; yaş</label>
                         <label class="filter-chip"><input type="checkbox" id="toggleForgery" checked><span class="msr">report_problem</span>Kopya bölgeler</label>
-                    </div>
+                    </fieldset>
                     <dl class="info-grid" id="infoGrid"></dl>
                 </div>
 
                 <!-- Right: verdict + tabs -->
                 <div class="results-main">
                     <div class="card verdict-card" id="verdictCard">
-                        <div class="gauge" id="gauge" role="img" aria-label="AI olasılığı">
-                            <svg viewBox="0 0 120 120" aria-hidden="true">
+                        <div class="gauge" id="gauge">
+                            <svg viewBox="0 0 120 120" role="img" aria-label="AI olasılığı">
                                 <circle class="gauge-track" cx="60" cy="60" r="52"/>
                                 <circle class="gauge-value" id="gaugeValue" cx="60" cy="60" r="52"/>
                             </svg>

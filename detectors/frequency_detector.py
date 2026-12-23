@@ -14,18 +14,17 @@ the lowest weight in the final verdict.
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional, Tuple
+from typing import Any
 
 import numpy as np
 
-from detectors.base import BaseDetector, DetectorResult, DetectorStatus
+from detectors.base import BaseDetector, DetectorResult, DetectorStatus, score_to_verdict
 from detectors.image_utils import (
     ImageDecodeError,
     array_to_png_data_url,
     decode_rgb,
     to_gray,
 )
-from detectors.torch_classifier_detector import score_to_verdict
 
 ANALYSIS_SIZE = 512  # square FFT window (pixels)
 PEAK_SIGMA = 6.0  # robust z-score above which a spectral point counts as a peak
@@ -70,7 +69,7 @@ def _jpeg_grid_mask(n: int) -> np.ndarray:
     return mask_1d[:, None] | mask_1d[None, :]
 
 
-def count_periodic_peaks(spec: np.ndarray, ignore_jpeg_grid: bool) -> Tuple[int, float]:
+def count_periodic_peaks(spec: np.ndarray, ignore_jpeg_grid: bool) -> tuple[int, float]:
     """Count isolated spectral peaks outside the low-frequency disk. Returns (count, strongest z)."""
     import cv2
 
@@ -94,7 +93,7 @@ def count_periodic_peaks(spec: np.ndarray, ignore_jpeg_grid: bool) -> Tuple[int,
     return int(peaks.sum() // 2), strongest  # //2: each peak has a symmetric twin
 
 
-def high_freq_tail_deviation(profile: np.ndarray) -> Tuple[float, float]:
+def high_freq_tail_deviation(profile: np.ndarray) -> tuple[float, float]:
     """Fit log-power vs log-frequency on the mid band and measure the tail residual.
 
     Returns (slope, tail_residual). Positive residual = excess high-frequency energy (grid artifacts),
@@ -129,7 +128,7 @@ class FrequencyAIDetector(BaseDetector):
     version_target = "v0.2"
     enabled = True
 
-    def analyze(self, image_bytes: bytes, context: Optional[Dict[str, Any]] = None) -> DetectorResult:
+    def analyze(self, image_bytes: bytes, context: dict[str, Any] | None = None) -> DetectorResult:
         context = context or {}
         try:
             rgb = decode_rgb(image_bytes)
@@ -140,7 +139,7 @@ class FrequencyAIDetector(BaseDetector):
             return self.error_result("Frekans analizi için görsel çok küçük (en az 64×64 piksel gerekir).")
 
         # Native-resolution crop: resampling would wash out the periodic artifacts we look for.
-        size = min(ANALYSIS_SIZE, min(rgb.shape[:2]))
+        size = min(ANALYSIS_SIZE, rgb.shape[0], rgb.shape[1])
         size -= size % 8
         gray = _square_crop(to_gray(rgb), size)
         spec = log_spectrum(gray)

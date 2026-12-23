@@ -15,8 +15,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.chdir(ROOT)
 
-from config import Config  # noqa: E402
-from detectors.model_downloader import MODEL_FILES, ensure_model_file  # noqa: E402
+from config import Config  # noqa: E402  # pylint: disable=wrong-import-position
+from detectors.model_downloader import MODEL_FILES, ensure_model_file  # noqa: E402  # pylint: disable=wrong-import-position
 
 
 def main() -> int:
@@ -25,7 +25,8 @@ def main() -> int:
         try:
             path = ensure_model_file(key, allow_download=True)
             print(f"✓ {key:16s} {os.path.relpath(path, ROOT)}", flush=True)
-        except Exception as exc:  # network dependent; report and continue with the other files
+        except Exception as exc:  # pylint: disable=broad-exception-caught  # network dependent; report and continue
+            # ModelDownloadError and unexpected loader failures are both reported to the operator.
             failed = True
             print(f"! {key:16s} indirilemedi: {exc}", flush=True)
 
@@ -34,7 +35,7 @@ def main() -> int:
 
         YOLO(Config.PERSON_DETECT_MODEL)
         print(f"✓ {'yolo':16s} {Config.PERSON_DETECT_MODEL}", flush=True)
-    except Exception as exc:  # pragma: no cover - network dependent
+    except Exception as exc:  # pylint: disable=broad-exception-caught  # pragma: no cover - network dependent
         failed = True
         print(f"! YOLO modeli indirilemedi: {exc}", flush=True)
 

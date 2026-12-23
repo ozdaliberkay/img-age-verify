@@ -21,7 +21,6 @@ import json
 import os
 import sys
 import time
-from typing import Dict, List, Tuple
 
 import numpy as np
 from PIL import Image
@@ -29,16 +28,16 @@ from PIL import Image
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from config import Config  # noqa: E402
-from detectors.ai_models import ARCHITECTURES, build_model, preprocess, save_checkpoint  # noqa: E402
+from config import Config  # noqa: E402  # pylint: disable=wrong-import-position
+from detectors.ai_models import ARCHITECTURES, build_model, preprocess, save_checkpoint  # noqa: E402  # pylint: disable=wrong-import-position
 
 CLASSES = {"REAL": 0.0, "FAKE": 1.0}
 IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".bmp")
 
 
-def list_split(data_dir: str, split: str, limit: int | None) -> List[Tuple[str, float]]:
+def list_split(data_dir: str, split: str, limit: int | None) -> list[tuple[str, float]]:
     """Return (path, label) pairs for one split, balanced by taking up to `limit` files per class."""
-    items: List[Tuple[str, float]] = []
+    items: list[tuple[str, float]] = []
     for cls_name, label in CLASSES.items():
         folder = os.path.join(data_dir, split, cls_name)
         if not os.path.isdir(folder):
@@ -50,7 +49,7 @@ def list_split(data_dir: str, split: str, limit: int | None) -> List[Tuple[str, 
     return items
 
 
-def load_tensors(items: List[Tuple[str, float]], size: int):
+def load_tensors(items: list[tuple[str, float]], size: int):
     """Load and preprocess every image into memory (CIFAKE at 32px is ~1 GB as float32 for 100k)."""
     import torch
 
@@ -63,7 +62,7 @@ def load_tensors(items: List[Tuple[str, float]], size: int):
     return torch.from_numpy(xs), torch.from_numpy(ys)
 
 
-def evaluate(model, x, y, batch_size: int) -> Dict[str, float]:
+def evaluate(model, x, y, batch_size: int) -> dict[str, float]:
     """Accuracy, precision, recall and F1 for the FAKE class."""
     import torch
 
@@ -88,7 +87,7 @@ def evaluate(model, x, y, batch_size: int) -> Dict[str, float]:
     }
 
 
-def train_one(arch: str, data, args) -> Dict[str, float]:
+def train_one(arch: str, data, args) -> dict[str, float]:
     import torch
 
     torch.manual_seed(args.seed)
@@ -100,7 +99,7 @@ def train_one(arch: str, data, args) -> Dict[str, float]:
     out_path = Config.AI_CNN_WEIGHTS if arch == "cnn" else Config.AI_LSTM_WEIGHTS
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
 
-    best: Dict[str, float] = {"val_accuracy": -1.0}
+    best: dict[str, float] = {"val_accuracy": -1.0}
     history = []
     for epoch in range(1, args.epochs + 1):
         model.train()

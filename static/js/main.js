@@ -143,7 +143,9 @@ dropZone.addEventListener("keydown", (e) => {
         fileInput.click();
     }
 });
-fileInput.addEventListener("change", () => handleFile(fileInput.files?.[0]));
+fileInput.addEventListener("change", () => {
+    void handleFile(fileInput.files?.[0]);
+});
 ["dragenter", "dragover"].forEach((ev) =>
     dropZone.addEventListener(ev, (e) => {
         e.preventDefault();
@@ -153,11 +155,11 @@ fileInput.addEventListener("change", () => handleFile(fileInput.files?.[0]));
 ["dragleave", "drop"].forEach((ev) => dropZone.addEventListener(ev, () => dropZone.classList.remove("drag-over")));
 dropZone.addEventListener("drop", (e) => {
     e.preventDefault();
-    handleFile(e.dataTransfer?.files?.[0]);
+    void handleFile(e.dataTransfer?.files?.[0]);
 });
 document.addEventListener("paste", (e) => {
     const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith("image/"));
-    if (file && views.loading.classList.contains("hidden")) handleFile(file);
+    if (file && views.loading.classList.contains("hidden")) void handleFile(file);
 });
 
 $("togglePersons").addEventListener("change", (e) => overlay.toggle("persons", e.target.checked));
@@ -167,7 +169,7 @@ $("toggleForgery").addEventListener("change", (e) => overlay.toggle("forgery", e
 $("resetBtn").addEventListener("click", () => {
     state.payload = null;
     showView("upload");
-    dropZone.focus();
+    $("selectFileBtn").focus();
 });
 
 $("downloadBtn").addEventListener("click", () => {
@@ -204,12 +206,11 @@ try {
 applyTheme(savedTheme || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"));
 $("themeToggle").addEventListener("click", () => applyTheme(root.dataset.theme === "dark" ? "light" : "dark"));
 
-fetchHealth()
-    .then((h) => {
-        $("healthChip").classList.add("is-ok");
-        $("healthText").textContent = `${h.detectors.length} modül hazır`;
-    })
-    .catch(() => {
-        $("healthChip").classList.add("is-bad");
-        $("healthText").textContent = "Sunucu yok";
-    });
+try {
+    const h = await fetchHealth();
+    $("healthChip").classList.add("is-ok");
+    $("healthText").textContent = `${h.detectors.length} modül hazır`;
+} catch {
+    $("healthChip").classList.add("is-bad");
+    $("healthText").textContent = "Sunucu yok";
+}

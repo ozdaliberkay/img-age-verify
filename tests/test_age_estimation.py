@@ -9,12 +9,12 @@ from detectors import AgeEstimationDetector, DetectorStatus, ModelManager
 from detectors.age_estimation_detector import (
     AGE_BUCKETS,
     REGRESSION_BUCKETS,
-    AgeEstimationDetector as _Age,
     iou,
     is_plausible_face,
     summarise_age,
     summarise_regression,
 )
+from detectors.age_estimation_detector import AgeEstimationDetector as _Age
 from tests.helpers import encode, natural_like_image
 
 
@@ -25,21 +25,21 @@ class FakeFaceNet:
         self.faces_per_call = list(faces_per_call)
         self.calls = 0
 
-    def setInput(self, _blob):  # noqa: N802 - OpenCV API name
+    def setInput(self, _blob):  # pylint: disable=invalid-name  # OpenCV DNN API
         pass
 
     def forward(self):
         faces = self.faces_per_call[min(self.calls, len(self.faces_per_call) - 1)]
         self.calls += 1
         rows = [[0, 1, conf, *box] for conf, box in faces] or [[0, 1, 0.0, 0, 0, 0, 0]]
-        return np.array(rows, dtype=np.float32).reshape(1, 1, -1, 7)
+        return np.array(rows, dtype=np.float32).reshape((1, 1, -1, 7))
 
 
 class FakeAgeNet:
     def __init__(self, bucket: int):
         self.bucket = bucket
 
-    def setInput(self, _blob):  # noqa: N802
+    def setInput(self, _blob):  # pylint: disable=invalid-name  # OpenCV DNN API
         pass
 
     def forward(self):
@@ -133,7 +133,7 @@ class FakeMiVOLO:
         self.disagreement = disagreement
         self.bodies = []
 
-    def predict(self, face, body=None):
+    def predict(self, _face, body=None):
         self.bodies.append(body is not None)
         return self.age, self.disagreement
 
@@ -184,8 +184,8 @@ def test_overlapping_people_match_face_in_upper_part_of_body():
     adult = [2134.81, 1272.76, 2957.38, 2256.18]
     child = [2070.0, 1959.95, 3065.79, 2869.32]
     boxes = [adult, child]
-    assert _Age._match_person([2372.7, 1345.7, 2617.8, 1697.1], boxes) == 1
-    assert _Age._match_person([2693.2, 2048.6, 2984.9, 2398.1], boxes) == 2
+    assert _Age._match_person([2372.7, 1345.7, 2617.8, 1697.1], boxes) == 1  # pylint: disable=protected-access
+    assert _Age._match_person([2693.2, 2048.6, 2984.9, 2398.1], boxes) == 2  # pylint: disable=protected-access
 
 
 def test_implausible_face_shapes_are_rejected():
@@ -199,7 +199,9 @@ def test_implausible_face_shapes_are_rejected():
 
 def test_exif_orientation_is_applied_to_decoded_pixels():
     import io
+
     from PIL import Image
+
     from detectors.image_utils import decode_rgb
     from services.image_validator import validate_and_extract_image_info
 

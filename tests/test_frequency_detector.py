@@ -5,7 +5,11 @@ from __future__ import annotations
 import numpy as np
 
 from detectors import DetectorStatus, FrequencyAIDetector
-from detectors.frequency_detector import combine_features, count_periodic_peaks, log_spectrum
+from detectors.frequency_detector import (
+    combine_features,
+    count_periodic_peaks,
+    log_spectrum,
+)
 from tests.helpers import encode, natural_like_image, with_grid_artifact
 
 

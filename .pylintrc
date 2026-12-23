@@ -1,0 +1,37 @@
+[MAIN]
+py-version=3.10
+jobs=1
+ignore=.venv,models,samples,docs,static,.git
+init-hook='import os, sys; sys.path.insert(0, os.getcwd())'
+
+[MESSAGES CONTROL]
+disable=
+    missing-module-docstring,
+    missing-class-docstring,
+    missing-function-docstring,
+    import-outside-toplevel,
+    too-few-public-methods
+
+[FORMAT]
+max-line-length=120
+
+[DESIGN]
+max-args=8
+max-positional-arguments=8
+max-locals=30
+max-attributes=40
+max-statements=80
+
+[TYPECHECK]
+generated-members=cv2.*
+ignored-modules=cv2,pygame
+
+[SIMILARITIES]
+min-similarity-lines=10
+ignore-comments=yes
+ignore-docstrings=yes
+ignore-imports=yes
+ignore-signatures=yes
+
+[BASIC]
+good-names=i,j,k,ex,Run,_,x,y,w,h,r,c

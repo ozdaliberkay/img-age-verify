@@ -7,8 +7,6 @@ expects an all-black body image normalised the same way.
 
 from __future__ import annotations
 
-from typing import Optional
-
 import numpy as np
 
 INPUT_SIZE = 384
@@ -31,7 +29,7 @@ def letterbox(bgr: np.ndarray, size: int = INPUT_SIZE) -> np.ndarray:
     return cv2.copyMakeBorder(bgr, top, bottom, left, right, cv2.BORDER_CONSTANT, value=(0, 0, 0))
 
 
-def prepare_crop(bgr: Optional[np.ndarray]) -> np.ndarray:
+def prepare_crop(bgr: np.ndarray | None) -> np.ndarray:
     """Return a normalised CHW float32 tensor; ``None`` becomes MiVOLO's empty body input."""
     import cv2
 
@@ -54,11 +52,11 @@ class MiVOLOAgeModel:
         self.session = ort.InferenceSession(model_path, sess_options=options, providers=["CPUExecutionProvider"])
         self.input_name = self.session.get_inputs()[0].name
 
-    def _run(self, face_bgr: np.ndarray, body_bgr: Optional[np.ndarray]) -> float:
+    def _run(self, face_bgr: np.ndarray, body_bgr: np.ndarray | None) -> float:
         tensor = np.concatenate([prepare_crop(face_bgr), prepare_crop(body_bgr)], axis=0)[None].astype(np.float32)
         return float(self.session.run(None, {self.input_name: tensor})[0].ravel()[0])
 
-    def predict(self, face_bgr: np.ndarray, body_bgr: Optional[np.ndarray] = None) -> tuple[float, float]:
+    def predict(self, face_bgr: np.ndarray, body_bgr: np.ndarray | None = None) -> tuple[float, float]:
         """Return (age, disagreement between the crop and its mirror), both in years."""
         original = self._run(face_bgr, body_bgr)
         mirrored_body = None if body_bgr is None else body_bgr[:, ::-1]

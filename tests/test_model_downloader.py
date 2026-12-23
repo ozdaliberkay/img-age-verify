@@ -23,25 +23,33 @@ def registered(monkeypatch, tmp_path):
     return model_dir
 
 
-def test_valid_existing_file_is_kept(registered):
+def test_valid_existing_file_is_kept(registered):  # pylint: disable=redefined-outer-name
     path = registered / "demo_model.bin"
     path.write_bytes(CONTENT)
     assert ensure_model_file("demo", str(registered), allow_download=False) == str(path)
 
 
-def test_corrupt_existing_file_is_downloaded_again(registered):
+def test_corrupt_existing_file_is_downloaded_again(registered):  # pylint: disable=redefined-outer-name
     path = registered / "demo_model.bin"
     path.write_bytes(b"truncated")
     assert ensure_model_file("demo", str(registered), allow_download=True) == str(path)
     assert path.read_bytes() == CONTENT
 
 
-def test_corrupt_existing_file_without_download_is_reported(registered):
+def test_corrupt_existing_file_without_download_is_reported(registered):  # pylint: disable=redefined-outer-name
     (registered / "demo_model.bin").write_bytes(b"truncated")
     with pytest.raises(ModelDownloadError, match="bozuk"):
         ensure_model_file("demo", str(registered), allow_download=False)
 
 
-def test_missing_file_is_downloaded_and_verified(registered):
+def test_missing_file_is_downloaded_and_verified(registered):  # pylint: disable=redefined-outer-name
     path = ensure_model_file("demo", str(registered), allow_download=True)
-    assert open(path, "rb").read() == CONTENT
+    with open(path, "rb") as fh:
+        assert fh.read() == CONTENT
+
+
+def test_http_download_scheme_is_rejected(monkeypatch, tmp_path):
+    spec = ModelFile("blocked.bin", "http://example.invalid/blocked.bin", hashlib.sha256(CONTENT).hexdigest())
+    monkeypatch.setitem(model_downloader.MODEL_FILES, "blocked", spec)
+    with pytest.raises(ModelDownloadError, match="şema"):
+        ensure_model_file("blocked", str(tmp_path), allow_download=True)

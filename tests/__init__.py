@@ -1,1 +1,1 @@
-
+"""Platform white-box tests."""

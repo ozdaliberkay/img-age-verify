@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import hashlib
 import os
+import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from typing import Dict
 
 from config import Config
+
+_ALLOWED_DOWNLOAD_SCHEMES = frozenset({"https", "file"})
+_DOWNLOAD_TIMEOUT_SEC = 300  # MiVOLO is ~118 MB; 60s is too short on a slow first-run link
 
 _AGE_REPO = "https://raw.githubusercontent.com/smahesh29/Gender-and-Age-Detection/master"
 
@@ -24,7 +28,7 @@ class ModelFile:
     sha256: str
 
 
-MODEL_FILES: Dict[str, ModelFile] = {
+MODEL_FILES: dict[str, ModelFile] = {
     # OpenCV ResNet-10 SSD face detector (TensorFlow export)
     "face_model": ModelFile(
         "opencv_face_detector_uint8.pb",
@@ -68,32 +72,68 @@ def _sha256(path: str) -> str:
     return digest.hexdigest()
 
 
+def _download_to(url: str, dest: str) -> None:
+    """Download ``url`` into ``dest``. Only https (and file:// used by tests) are allowed."""
+    scheme = urllib.parse.urlparse(url).scheme.lower()
+    if scheme not in _ALLOWED_DOWNLOAD_SCHEMES:
+        raise ModelDownloadError(f"İzin verilmeyen indirme şeması: {scheme or 'yok'}")
+    try:
+        with (
+            urllib.request.urlopen(url, timeout=_DOWNLOAD_TIMEOUT_SEC) as response,  # noqa: S310  # nosec B310
+            open(dest, "wb") as out,
+        ):
+            while True:
+                chunk = response.read(1 << 20)
+                if not chunk:
+                    break
+                out.write(chunk)
+    except (urllib.error.URLError, OSError, TimeoutError, ValueError) as exc:
+        if os.path.isfile(dest):
+            os.remove(dest)
+        raise ModelDownloadError(str(exc)) from exc
+
+
+def _verified_existing_path(path: str, spec: ModelFile, allow_download: bool) -> str | None:
+    if not os.path.isfile(path):
+        return None
+    if _sha256(path) == spec.sha256:
+        return path
+    _replace_corrupt_copy(path, spec, allow_download)
+    return path if os.path.isfile(path) else None
+
+
+def _replace_corrupt_copy(path: str, spec: ModelFile, allow_download: bool) -> None:
+    if not allow_download:
+        raise ModelDownloadError(
+            f"Model dosyası bozuk (SHA-256 uyuşmuyor): {spec.filename}. "
+            "Yeniden indirmek için: python scripts/download_models.py"
+        )
+    os.remove(path)
+
+
 def ensure_model_file(key: str, model_dir: str | None = None, allow_download: bool | None = None) -> str:
     """Return the local path of a registered model file, downloading it if necessary."""
     spec = MODEL_FILES[key]
     model_dir = model_dir or Config.MODEL_DIR
     allow_download = Config.AGE_MODEL_AUTO_DOWNLOAD if allow_download is None else allow_download
     path = os.path.join(model_dir, spec.filename)
-    if os.path.isfile(path):
-        if _sha256(path) == spec.sha256:
-            return path
-        if not allow_download:
-            raise ModelDownloadError(
-                f"Model dosyası bozuk (SHA-256 uyuşmuyor): {spec.filename}. "
-                "Yeniden indirmek için: python scripts/download_models.py"
-            )
-        # A truncated or modified local copy is replaced by a verified download.
-        os.remove(path)
+    existing = _verified_existing_path(path, spec, allow_download)
+    if existing is not None:
+        return existing
     if not allow_download:
         raise ModelDownloadError(
             f"Model dosyası eksik: {spec.filename}. İndirmek için: python scripts/download_models.py"
         )
 
+    return _download_verified(spec, model_dir, path)
+
+
+def _download_verified(spec: ModelFile, model_dir: str, path: str) -> str:
     os.makedirs(model_dir, exist_ok=True)
     tmp_path = path + ".part"
     try:
-        urllib.request.urlretrieve(spec.url, tmp_path)  # noqa: S310 - fixed https URL from registry
-    except Exception as exc:
+        _download_to(spec.url, tmp_path)
+    except ModelDownloadError as exc:
         raise ModelDownloadError(f"{spec.filename} indirilemedi: {exc}") from exc
     actual = _sha256(tmp_path)
     if actual != spec.sha256:

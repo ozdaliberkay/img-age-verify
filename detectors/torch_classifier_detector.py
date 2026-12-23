@@ -3,28 +3,18 @@
 from __future__ import annotations
 
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import numpy as np
 
-from config import Config
-from detectors.base import BaseDetector, DetectorResult, DetectorStatus, VerdictLevel
+from detectors.base import BaseDetector, DetectorResult, DetectorStatus, VerdictLevel, score_to_verdict
 from detectors.image_utils import ImageDecodeError, decode_rgb
 from detectors.model_manager import ModelManager
 
 TRAIN_HINT = "python scripts/train_ai_detectors.py --data <CIFAKE_klasörü>"
 
 
-def score_to_verdict(score: float) -> VerdictLevel:
-    """Map an AI probability to a verdict using the configured thresholds."""
-    if score >= Config.AI_THRESHOLD_DETECTED:
-        return VerdictLevel.AI_DETECTED
-    if score >= Config.AI_THRESHOLD_SUSPICIOUS:
-        return VerdictLevel.SUSPICIOUS
-    return VerdictLevel.CLEAN
-
-
-def tta_views(rgb: np.ndarray) -> List[np.ndarray]:
+def tta_views(rgb: np.ndarray) -> list[np.ndarray]:
     """Full frame, its mirror and a centre crop: averaging them makes the prediction more stable."""
     h, w = rgb.shape[:2]
     side = min(h, w)
@@ -44,7 +34,7 @@ class TorchClassifierDetector(BaseDetector):
     arch: str = ""
     algorithm_label: str = ""
 
-    def __init__(self, model_manager: Optional[ModelManager] = None, weights_path: Optional[str] = None) -> None:
+    def __init__(self, model_manager: ModelManager | None = None, weights_path: str | None = None) -> None:
         self.model_manager = model_manager or ModelManager()
         self.weights_path = weights_path or self.default_weights_path()
 
@@ -55,7 +45,7 @@ class TorchClassifierDetector(BaseDetector):
     def model_key(self) -> str:
         return f"ai_{self.arch}::{os.path.abspath(self.weights_path)}"
 
-    def analyze(self, image_bytes: bytes, context: Optional[Dict[str, Any]] = None) -> DetectorResult:
+    def analyze(self, image_bytes: bytes, context: dict[str, Any] | None = None) -> DetectorResult:
         if not os.path.isfile(self.weights_path):
             return self._not_ready_result()
 
@@ -67,7 +57,7 @@ class TorchClassifierDetector(BaseDetector):
         try:
             bundle = self.model_manager.get_or_load(self.model_key, self._load)
             views = self._predict_views(bundle, rgb)
-        except Exception as exc:  # model/torch failures must not break the pipeline
+        except Exception as exc:  # pylint: disable=broad-exception-caught  # model/torch failures must not break the pipeline
             return self.error_result(f"{self.algorithm_label} modeli çalıştırılamadı: {exc}")
 
         score = float(np.mean(views))
@@ -75,7 +65,7 @@ class TorchClassifierDetector(BaseDetector):
         metrics = bundle.get("metrics", {})
         findings = [
             f"AI üretimi olasılığı: %{score * 100:.1f}",
-            f"Test-time augmentation (tam kare, ayna, merkez kırpma): "
+            "Test-time augmentation (tam kare, ayna, merkez kırpma): "
             + ", ".join(f"%{v * 100:.0f}" for v in views),
         ]
         if metrics.get("val_accuracy") is not None:
@@ -98,13 +88,13 @@ class TorchClassifierDetector(BaseDetector):
             },
         )
 
-    def _load(self) -> Dict[str, Any]:
+    def _load(self) -> dict[str, Any]:
         from detectors.ai_models import load_checkpoint
 
         return load_checkpoint(self.weights_path, self.arch)
 
     @staticmethod
-    def _predict_views(bundle: Dict[str, Any], rgb: np.ndarray) -> List[float]:
+    def _predict_views(bundle: dict[str, Any], rgb: np.ndarray) -> list[float]:
         import torch
 
         from detectors.ai_models import preprocess

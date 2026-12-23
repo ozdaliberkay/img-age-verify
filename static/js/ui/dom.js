@@ -50,7 +50,12 @@ export function badge(result) {
     const tone = result.status === "completed" ? result.verdict : result.status;
     const labels = result.category === "forensics" ? FORENSICS_VERDICT_LABELS : MODULE_VERDICT_LABELS;
     const text = result.status === "completed" ? labels[result.verdict] : STATUS_LABELS[result.status];
-    const icon = result.status === "completed" ? VERDICT_ICONS[result.verdict] : result.status === "error" ? "error" : "schedule";
+    let icon = "schedule";
+    if (result.status === "completed") {
+        icon = VERDICT_ICONS[result.verdict];
+    } else if (result.status === "error") {
+        icon = "error";
+    }
     return `<span class="badge tone-${esc(tone)}"><span class="msr">${icon}</span>${esc(text)}</span>`;
 }
 

@@ -5,13 +5,24 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from detectors import AICNNDetector, AISecondaryDetector, DetectorStatus, ModelManager, VerdictLevel
+from detectors import (
+    AICNNDetector,
+    AISecondaryDetector,
+    DetectorStatus,
+    ModelManager,
+    VerdictLevel,
+)
 from detectors.torch_classifier_detector import score_to_verdict, tta_views
 from tests.helpers import encode, natural_like_image
 
 torch = pytest.importorskip("torch")
 
-from detectors.ai_models import build_model, load_checkpoint, preprocess, save_checkpoint  # noqa: E402
+from detectors.ai_models import (  # noqa: E402  # pylint: disable=wrong-import-position,ungrouped-imports
+    build_model,
+    load_checkpoint,
+    preprocess,
+    save_checkpoint,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -68,7 +79,12 @@ def test_checkpoint_architecture_mismatch_is_rejected(tmp_path):
 
 @pytest.mark.parametrize(
     "score,expected",
-    [(0.95, VerdictLevel.AI_DETECTED), (0.70, VerdictLevel.AI_DETECTED), (0.6, VerdictLevel.SUSPICIOUS), (0.2, VerdictLevel.CLEAN)],
+    [
+        (0.95, VerdictLevel.AI_DETECTED),
+        (0.70, VerdictLevel.AI_DETECTED),
+        (0.6, VerdictLevel.SUSPICIOUS),
+        (0.2, VerdictLevel.CLEAN),
+    ],
 )
 def test_score_to_verdict_thresholds(score, expected):
     assert score_to_verdict(score) == expected
@@ -79,7 +95,8 @@ def test_preprocess_and_views_shapes():
     views = tta_views(rgb)
     assert [v.shape[:2] for v in views] == [(60, 80), (60, 80), (60, 60)]
     arr = preprocess(rgb, 32)
-    assert arr.shape == (3, 32, 32) and arr.dtype == np.float32
+    assert arr.shape == (3, 32, 32)
+    assert arr.dtype == np.float32
 
 
 @pytest.mark.parametrize("arch", ["cnn", "lstm"])

@@ -13,7 +13,9 @@ from services.image_validator import ImageInfo
 def natural_like_image(size: int = 256, seed: int = 0) -> np.ndarray:
     """Smooth gradients + mild noise: statistically close to a natural photo, no periodic pattern."""
     rng = np.random.default_rng(seed)
-    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    grid = np.mgrid[0:size, 0:size]
+    yy = grid[0].astype(np.float32)
+    xx = grid[1].astype(np.float32)
     base = 120 + 60 * np.sin(xx / 37.0) * np.cos(yy / 53.0) + 0.2 * xx
     noise = rng.normal(0, 6, (size, size)).astype(np.float32)
     gray = np.clip(base + noise, 0, 255)
@@ -77,7 +79,9 @@ def paste_copy(rgb: np.ndarray, src_xy=(80, 60), dst_xy=(320, 300), size: int = 
     return out
 
 
-def paste_rotated_copy(rgb: np.ndarray, src_xy=(80, 60), dst_xy=(300, 300), size: int = 120, angle: float = 30.0) -> np.ndarray:
+def paste_rotated_copy(
+    rgb: np.ndarray, src_xy=(80, 60), dst_xy=(300, 300), size: int = 120, angle: float = 30.0
+) -> np.ndarray:
     """Copy-move with rotation: a round patch is rotated by ``angle`` degrees before pasting."""
     import cv2
 
