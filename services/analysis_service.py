@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from detectors import (
     AgeEstimationDetector,
@@ -22,8 +23,10 @@ from detectors import (
 from services.image_validator import ImageInfo
 from services.verdict_engine import VerdictEngine
 
+LOGGER = logging.getLogger(__name__)
 
-def default_detectors(model_manager: Optional[ModelManager] = None) -> List[BaseDetector]:
+
+def default_detectors(model_manager: ModelManager | None = None) -> list[BaseDetector]:
     """Default pipeline. Order matters: person detection runs before age estimation."""
     manager = model_manager or ModelManager()
     return [
@@ -42,24 +45,24 @@ class ImageAnalysisService:
 
     def __init__(
         self,
-        detectors: Optional[List[BaseDetector]] = None,
-        verdict_engine: Optional[VerdictEngine] = None,
+        detectors: list[BaseDetector] | None = None,
+        verdict_engine: VerdictEngine | None = None,
     ) -> None:
         self._detectors = detectors if detectors is not None else default_detectors()
         self._verdict_engine = verdict_engine or VerdictEngine()
 
     @property
-    def detectors(self) -> List[BaseDetector]:
+    def detectors(self) -> list[BaseDetector]:
         return list(self._detectors)
 
     def register_detector(self, detector: BaseDetector) -> None:
         """Register an additional detector without modifying existing pipeline code (Open/Closed)."""
         self._detectors.append(detector)
 
-    def analyze_image(self, image_bytes: bytes, image_info: ImageInfo) -> Dict[str, Any]:
+    def analyze_image(self, image_bytes: bytes, image_info: ImageInfo) -> dict[str, Any]:
         """Execute enabled detectors and return the structured analysis payload."""
-        context: Dict[str, Any] = {"image_info": image_info.to_dict()}
-        results: List[DetectorResult] = []
+        context: dict[str, Any] = {"image_info": image_info.to_dict()}
+        results: list[DetectorResult] = []
 
         for detector in self._detectors:
             if not detector.enabled:
@@ -78,26 +81,31 @@ class ImageAnalysisService:
         }
 
     @staticmethod
-    def _run_safely(detector: BaseDetector, image_bytes: bytes, context: Dict[str, Any]) -> DetectorResult:
+    def _run_safely(detector: BaseDetector, image_bytes: bytes, context: dict[str, Any]) -> DetectorResult:
         try:
             return detector.analyze(image_bytes, context=context)
-        except Exception as exc:  # one faulty module must never break the whole analysis
+        except Exception as exc:  # pylint: disable=broad-exception-caught  # one faulty module must never break the whole analysis
+            LOGGER.exception("Detector %s failed", detector.detector_id)
             return detector.error_result(f"Modül çalıştırılırken beklenmeyen hata oluştu: {exc}")
 
-    def _build_overall_summary(self, results: List[DetectorResult]) -> Dict[str, Any]:
+    @staticmethod
+    def _status_count(results: list[DetectorResult], status: DetectorStatus) -> int:
+        return sum(1 for result in results if result.status == status)
+
+    def _build_overall_summary(self, results: list[DetectorResult]) -> dict[str, Any]:
         overall = self._verdict_engine.combine(results)
         overall.update(
             {
-                "active_detector_count": sum(1 for r in results if r.status == DetectorStatus.COMPLETED),
-                "planned_detector_count": sum(1 for r in results if r.status == DetectorStatus.PLANNED),
-                "not_ready_detector_count": sum(1 for r in results if r.status == DetectorStatus.NOT_READY),
-                "error_detector_count": sum(1 for r in results if r.status == DetectorStatus.ERROR),
+                "active_detector_count": self._status_count(results, DetectorStatus.COMPLETED),
+                "planned_detector_count": self._status_count(results, DetectorStatus.PLANNED),
+                "not_ready_detector_count": self._status_count(results, DetectorStatus.NOT_READY),
+                "error_detector_count": self._status_count(results, DetectorStatus.ERROR),
             }
         )
         return overall
 
     @staticmethod
-    def _people_summary(results: List[DetectorResult]) -> Dict[str, Any]:
+    def _people_summary(results: list[DetectorResult]) -> dict[str, Any]:
         """Merge US-5 and US-6 outputs into one block the UI can draw directly."""
         by_id = {r.detector_id: r for r in results}
         person = by_id.get("person_count_detector")
@@ -113,4 +121,4 @@ class ImageAnalysisService:
         }
 
 
-__all__ = ["ImageAnalysisService", "default_detectors", "VerdictLevel"]
+__all__ = ["ImageAnalysisService", "VerdictLevel", "default_detectors"]

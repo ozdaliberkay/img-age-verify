@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from config import Config
 from detectors.base import BaseDetector, DetectorResult, DetectorStatus, VerdictLevel
@@ -24,7 +24,7 @@ def _load_yolo_model(model_path: str) -> Any:
 
     try:
         return YOLO(model_path)
-    except Exception as exc:
+    except Exception as exc:  # pylint: disable=broad-exception-caught
         raise RuntimeError(
             f"Kişi tespit modeli yüklenemedi ({model_path}): {exc}"
         ) from exc
@@ -41,10 +41,10 @@ class PersonCountDetector(BaseDetector):
 
     def __init__(
         self,
-        model_manager: Optional[ModelManager] = None,
-        conf_threshold: Optional[float] = None,
-        iou_threshold: Optional[float] = None,
-        model_path: Optional[str] = None,
+        model_manager: ModelManager | None = None,
+        conf_threshold: float | None = None,
+        iou_threshold: float | None = None,
+        model_path: str | None = None,
     ) -> None:
         self.model_manager = model_manager or ModelManager()
         self.conf_threshold = (
@@ -55,7 +55,7 @@ class PersonCountDetector(BaseDetector):
         )
         self.model_path = model_path or Config.PERSON_DETECT_MODEL
 
-    def analyze(self, image_bytes: bytes, context: Optional[Dict[str, Any]] = None) -> DetectorResult:
+    def analyze(self, image_bytes: bytes, context: dict[str, Any] | None = None) -> DetectorResult:
         try:
             image_array = decode_rgb(image_bytes)
         except ImageDecodeError as exc:
@@ -67,12 +67,12 @@ class PersonCountDetector(BaseDetector):
                 PERSON_MODEL_KEY,
                 lambda: _load_yolo_model(self.model_path),
             )
-        except Exception as exc:
+        except Exception as exc:  # pylint: disable=broad-exception-caught
             return self._error_result(f"Kişi tespit modeli hazırlanamadı: {exc}")
 
         try:
             detections = self._run_detection(model, image_array)
-        except Exception as exc:
+        except Exception as exc:  # pylint: disable=broad-exception-caught
             return self._error_result(f"Kişi tespiti sırasında hata oluştu: {exc}")
 
         person_count = len(detections)
@@ -101,13 +101,13 @@ class PersonCountDetector(BaseDetector):
             },
         )
 
-    def publish(self, result: DetectorResult, context: Dict[str, Any]) -> None:
+    def publish(self, result: DetectorResult, context: dict[str, Any]) -> None:
         """Expose person boxes to US-6 age estimation."""
         if result.status == DetectorStatus.COMPLETED:
             context["person_count"] = result.details.get("person_count", 0)
             context["person_detections"] = result.details.get("detections", [])
 
-    def _run_detection(self, model: Any, image_array: Any) -> List[Dict[str, Any]]:
+    def _run_detection(self, model: Any, image_array: Any) -> list[dict[str, Any]]:
         """Run YOLO inference and return filtered person detections."""
         results = model.predict(
             source=image_array,
@@ -117,33 +117,32 @@ class PersonCountDetector(BaseDetector):
             verbose=False,
         )
 
-        detections: List[Dict[str, Any]] = []
+        detections: list[dict[str, Any]] = []
         for result in results or []:
             boxes = getattr(result, "boxes", None)
             if boxes is None or len(boxes) == 0:
                 continue
             for box in boxes:
-                xyxy = box.xyxy[0].tolist()
-                confidence = float(box.conf[0].item() if hasattr(box.conf[0], "item") else box.conf[0])
-                class_id = int(box.cls[0].item() if hasattr(box.cls[0], "item") else box.cls[0])
-                if class_id != PERSON_CLASS_ID:
-                    continue
-                if confidence < self.conf_threshold:
-                    continue
-                detections.append(
-                    {
-                        "bbox": [
-                            round(float(xyxy[0]), 2),
-                            round(float(xyxy[1]), 2),
-                            round(float(xyxy[2]), 2),
-                            round(float(xyxy[3]), 2),
-                        ],
-                        "confidence": round(confidence, 4),
-                        "class_id": PERSON_CLASS_ID,
-                        "label": "person",
-                    }
-                )
+                parsed = self._parse_person_box(box)
+                if parsed is not None:
+                    detections.append(parsed)
         return detections
+
+    def _parse_person_box(self, box: Any) -> dict[str, Any] | None:
+        """Extract and filter a single YOLO bounding box for the person class."""
+        xyxy = box.xyxy[0].tolist()
+        raw_conf = box.conf[0]
+        raw_cls = box.cls[0]
+        confidence = float(raw_conf.item() if hasattr(raw_conf, "item") else raw_conf)
+        class_id = int(raw_cls.item() if hasattr(raw_cls, "item") else raw_cls)
+        if class_id != PERSON_CLASS_ID or confidence < self.conf_threshold:
+            return None
+        return {
+            "bbox": [round(float(coord), 2) for coord in xyxy[:4]],
+            "confidence": round(confidence, 4),
+            "class_id": PERSON_CLASS_ID,
+            "label": "person",
+        }
 
     @staticmethod
     def _build_summary(person_count: int) -> str:
@@ -154,7 +153,7 @@ class PersonCountDetector(BaseDetector):
         return f"Görüntüde {person_count} kişi tespit edildi."
 
     @staticmethod
-    def _build_findings(person_count: int, detections: List[Dict[str, Any]]) -> List[str]:
+    def _build_findings(person_count: int, detections: list[dict[str, Any]]) -> list[str]:
         findings = [f"Tespit edilen kişi sayısı: {person_count}"]
         for idx, det in enumerate(detections, start=1):
             x1, y1, x2, y2 = det["bbox"]

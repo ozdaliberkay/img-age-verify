@@ -3,10 +3,18 @@
 from __future__ import annotations
 
 import io
+import re
 
 from PIL import Image, PngImagePlugin
 
 from app import create_app
+
+
+def _get_csrf_token(client) -> str:
+    html = client.get("/").get_data(as_text=True)
+    match = re.search(r'<meta name="csrf-token" content="([^"]+)"', html)
+    assert match is not None
+    return match.group(1)
 
 
 def test_index_and_health():
@@ -37,9 +45,11 @@ def test_analyze_valid_ai_png():
     Image.new("RGB", (80, 60)).save(buf, format="PNG", pnginfo=meta)
     buf.seek(0)
 
+    token = _get_csrf_token(client)
     res = client.post(
         "/api/analyze",
         data={"image": (buf, "mj_sample.png")},
+        headers={"X-CSRFToken": token},
         content_type="multipart/form-data",
     )
     assert res.status_code == 200
@@ -65,9 +75,11 @@ def test_analyze_invalid_file_returns_400():
     app = create_app()
     client = app.test_client()
 
+    token = _get_csrf_token(client)
     res = client.post(
         "/api/analyze",
         data={"image": (io.BytesIO(b"corrupt"), "bad.txt")},
+        headers={"X-CSRFToken": token},
         content_type="multipart/form-data",
     )
     assert res.status_code == 400

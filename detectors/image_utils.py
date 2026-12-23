@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import base64
 import io
-from typing import Tuple
 
 import numpy as np
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageOps
 
 
 class ImageDecodeError(ValueError):
@@ -26,7 +25,7 @@ def decode_rgb(image_bytes: bytes) -> np.ndarray:
             # so faces are not fed sideways to the models and boxes line up with the preview.
             rgb = ImageOps.exif_transpose(img).convert("RGB")
     # ImportError: ultralytics patches Image.open and may try to import optional HEIF plugins on failure.
-    except (UnidentifiedImageError, OSError, SyntaxError, EOFError, ImportError) as exc:
+    except (OSError, SyntaxError, EOFError, ImportError) as exc:
         raise ImageDecodeError("Görüntü okunamadı; dosya bozuk veya geçersiz formatta.") from exc
     if rgb.width <= 0 or rgb.height <= 0:
         raise ImageDecodeError("Görüntü boyutları geçersiz.")
@@ -44,7 +43,7 @@ def to_gray(rgb: np.ndarray) -> np.ndarray:
     return 0.299 * rgb_f[:, :, 0] + 0.587 * rgb_f[:, :, 1] + 0.114 * rgb_f[:, :, 2]
 
 
-def resize_max_side(rgb: np.ndarray, max_side: int) -> Tuple[np.ndarray, float]:
+def resize_max_side(rgb: np.ndarray, max_side: int) -> tuple[np.ndarray, float]:
     """Downscale so the longest side is at most max_side. Returns (image, scale)."""
     h, w = rgb.shape[:2]
     longest = max(h, w)

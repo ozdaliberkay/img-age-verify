@@ -11,16 +11,16 @@ from detectors.opencv_forgery_detector import OpenCVForgeryDetector
 from detectors.person_count_detector import PersonCountDetector
 
 __all__ = [
+    "AICNNDetector",
+    "AISecondaryDetector",
+    "AgeEstimationDetector",
     "BaseDetector",
     "DetectorResult",
     "DetectorStatus",
-    "VerdictLevel",
-    "ModelManager",
-    "MetadataAIDetector",
-    "AICNNDetector",
-    "AISecondaryDetector",
     "FrequencyAIDetector",
+    "MetadataAIDetector",
+    "ModelManager",
     "OpenCVForgeryDetector",
     "PersonCountDetector",
-    "AgeEstimationDetector",
+    "VerdictLevel",
 ]

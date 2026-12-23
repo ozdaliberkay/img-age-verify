@@ -2,6 +2,8 @@
 
 Python ve Flask tabanlı, modüler mimariye sahip görsel doğrulama ve analiz web uygulaması.
 
+**Scrum panosu:** [Trello — img-age-verify Scrum Board](https://trello.com/b/1FNybbbx/img-age-verify-scrum-board)
+
 **Sürüm: 0.2.1** — CNN ve Bi-LSTM ağırlıkları repoya eklendi; yaş tahmini MiVOLO v2 ile yapılır ve `baslat.bat` model dosyalarını uygulama açılmadan indirir.
 
 ## v0.1 Kapsamı (Aktif)
@@ -88,8 +90,10 @@ models/ (CNN ve Bi-LSTM ağırlıkları repoda; MiVOLO ve diğer indirilen model
 
 ## Yazılım Kalitesi
 - `python scripts/quality_report.py` → `docs/KALITE_RAPORU.md` (Kiviat grafiği, blok histogramı, McCabe, bakım indeksi, kod tekrarı).
-- SonarQube: `sonar-project.properties` hazır (`pytest --cov=. --cov-report=xml && sonar-scanner`).
+- Pylint: `python -m pylint app.py config.py detectors services scripts tests` (`.pylintrc`, hedef 10/10).
+- SonarQube: `sonar-project.properties` hazır (`pytest --cov=. --cov-report=xml && sonar-scanner`). 19.12.2026 koşumu: Quality Gate OK, 0 bug / 0 vulnerability / 0 code smell. Ayrıntı: `docs/SONARQUBE_RAPORU.md`.
 - Test senaryoları: `docs/TEST_CASES_US3_US6.md`, `docs/STD_US2_KLASIK_SAHTECILIK.md` (US-2 STD, 8 test case).
+- Süreç takibi: [Trello Scrum Board](https://trello.com/b/1FNybbbx/img-age-verify-scrum-board).
 
 ## Kurulum ve Çalıştırma
 
@@ -120,7 +124,7 @@ Model indirme adımı atlanırsa YOLO ve yaş modelleri ilk analizde otomatik in
 
 ## Testleri Çalıştırma
 ```bash
-pytest -v                      # 82 white-box test (modeller sahte nesnelerle test edilir, internet gerekmez*)
+pytest -v                      # 83 white-box test (modeller sahte nesnelerle test edilir, internet gerekmez*)
 pytest --cov=detectors --cov=services --cov=app
 ```
 \* `tests/test_app.py` gerçek pipeline'ı çalıştırdığı için modeller yoksa ilk çalıştırmada indirir.

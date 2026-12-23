@@ -5,7 +5,9 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any
+
+from config import Config
 
 
 class DetectorStatus(str, Enum):
@@ -26,6 +28,15 @@ class VerdictLevel(str, Enum):
     UNAVAILABLE = "unavailable"
 
 
+def score_to_verdict(score: float) -> VerdictLevel:
+    """Map an authenticity probability to a verdict using the configured thresholds."""
+    if score >= Config.AI_THRESHOLD_DETECTED:
+        return VerdictLevel.AI_DETECTED
+    if score >= Config.AI_THRESHOLD_SUSPICIOUS:
+        return VerdictLevel.SUSPICIOUS
+    return VerdictLevel.CLEAN
+
+
 @dataclass
 class DetectorResult:
     """Standardized output returned by every detector."""
@@ -36,15 +47,15 @@ class DetectorResult:
     version_target: str  # e.g. "v0.1", "v0.2"
     status: DetectorStatus
     verdict: VerdictLevel
-    confidence: Optional[float] = None  # 0.0 - 1.0 when available
+    confidence: float | None = None  # 0.0 - 1.0 when available
     # Probability (0.0 - 1.0) that the image is AI-generated / manipulated.
     # Only detectors that vote on authenticity fill this; it feeds the VerdictEngine.
-    score: Optional[float] = None
+    score: float | None = None
     summary: str = ""
-    findings: List[str] = field(default_factory=list)
-    details: Dict[str, Any] = field(default_factory=dict)
+    findings: list[str] = field(default_factory=list)
+    details: dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Serialize result to JSON-friendly dictionary."""
         return {
             "detector_id": self.detector_id,
@@ -90,10 +101,11 @@ class BaseDetector(ABC):
             details=dict(details),
         )
 
-    def publish(self, result: DetectorResult, context: Dict[str, Any]) -> None:
+    def publish(self, result: DetectorResult, context: dict[str, Any]) -> None:
         """Share outputs with downstream detectors through the pipeline context (default: nothing)."""
+        del result, context
 
     @abstractmethod
-    def analyze(self, image_bytes: bytes, context: Optional[Dict[str, Any]] = None) -> DetectorResult:
+    def analyze(self, image_bytes: bytes, context: dict[str, Any] | None = None) -> DetectorResult:
         """Analyze raw image bytes and return a standardized DetectorResult."""
         raise NotImplementedError

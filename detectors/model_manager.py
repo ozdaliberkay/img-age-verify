@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import threading
-from typing import Any, Callable, Dict
+from collections.abc import Callable
+from typing import Any
 
 
 class ModelManager:
@@ -12,13 +13,13 @@ class ModelManager:
     _instance: ModelManager | None = None
     _lock = threading.Lock()
 
-    def __new__(cls) -> ModelManager:
+    def __new__(cls) -> ModelManager:  # noqa: PYI034 - typing.Self is 3.11+; project supports 3.10
         if cls._instance is None:
             with cls._lock:
                 if cls._instance is None:
                     cls._instance = super().__new__(cls)
-                    cls._instance._models: Dict[str, Any] = {}
-                    cls._instance._model_locks: Dict[str, threading.Lock] = {}
+                    cls._instance._models: dict[str, Any] = {}
+                    cls._instance._model_locks: dict[str, threading.Lock] = {}
         return cls._instance
 
     def get_or_load(self, model_key: str, loader_fn: Callable[[], Any]) -> Any:

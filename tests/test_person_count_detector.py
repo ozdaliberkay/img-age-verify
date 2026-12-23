@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 from types import SimpleNamespace
-from typing import Any, List
+from typing import Any
 
 import pytest
 from PIL import Image
@@ -37,7 +37,7 @@ class _FakeTensor:
 
 
 class _FakeBoxes:
-    def __init__(self, rows: List[dict]) -> None:
+    def __init__(self, rows: list[dict]) -> None:
         self._rows = rows
 
     def __len__(self) -> int:
@@ -55,7 +55,7 @@ class _FakeBoxes:
 class _FakeYOLO:
     """Predictable YOLO stub for unit tests (no network / no weights)."""
 
-    def __init__(self, rows: List[dict] | None = None) -> None:
+    def __init__(self, rows: list[dict] | None = None) -> None:
         self.rows = rows or []
 
     def predict(self, **_kwargs):
@@ -69,7 +69,7 @@ def _png_bytes(size=(64, 64), color=(40, 80, 120)) -> bytes:
 
 
 def _detector_with_fake_model(
-    rows: List[dict] | None = None,
+    rows: list[dict] | None = None,
     conf_threshold: float = 0.25,
     iou_threshold: float = 0.45,
 ) -> PersonCountDetector:
