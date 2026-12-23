@@ -48,19 +48,25 @@ class Maze:
         self.starts = {}
         self.cheese = None
         for r, line in enumerate(rows):
-            if len(line) != self.width:
-                raise ValueError("Harita satırlarının uzunluğu eşit olmalı")
-            for c, ch in enumerate(line):
-                if ch == "#":
-                    self.walls.add((r, c))
-                elif ch == "C":
-                    self.cheese = (r, c)
-                elif ch in "12":
-                    self.starts[int(ch)] = (r, c)
+            self._ingest_row(r, line)
         if self.cheese is None:
             raise ValueError("Haritada peynir (C) yok")
         if 1 not in self.starts:
             raise ValueError("Haritada 1. farenin başlangıcı yok")
+
+    def _ingest_row(self, r, line):
+        if len(line) != self.width:
+            raise ValueError("Harita satırlarının uzunluğu eşit olmalı")
+        for c, ch in enumerate(line):
+            self._ingest_cell(r, c, ch)
+
+    def _ingest_cell(self, r, c, ch):
+        if ch == "#":
+            self.walls.add((r, c))
+        elif ch == "C":
+            self.cheese = (r, c)
+        elif ch in "12":
+            self.starts[int(ch)] = (r, c)
 
     # ------------------------------------------------------------------
     def in_bounds(self, pos):
@@ -118,7 +124,6 @@ class Mouse:
         # False ise fare peynirin üstünden geçip gezmeye devam edebilir
         self.stop_at_cheese = stop_at_cheese
         self.start = maze.starts.get(player_id, maze.starts[1])
-        self.stop_at_cheese = True   # False ise fare peynirin üstünden geçebilir
         self.reset()
 
     def reset(self):

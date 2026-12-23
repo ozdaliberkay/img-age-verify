@@ -16,7 +16,13 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from tests.helpers import encode, encode_jpeg, paste_copy, paste_rotated_copy, textured_image  # noqa: E402
+from tests.helpers import (  # noqa: E402  # pylint: disable=wrong-import-position
+    encode,
+    encode_jpeg,
+    paste_copy,
+    paste_rotated_copy,
+    textured_image,
+)
 
 OUT_DIR = os.path.join(ROOT, "samples", "us2")
 

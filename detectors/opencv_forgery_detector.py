@@ -28,13 +28,14 @@ adding e.g. BRISK only needs one new entry.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any
 
 import numpy as np
 
 from config import Config
-from detectors.base import BaseDetector, DetectorResult, DetectorStatus, VerdictLevel
+from detectors.base import BaseDetector, DetectorResult, DetectorStatus, VerdictLevel, score_to_verdict
 from detectors.image_utils import ImageDecodeError, decode_rgb, resize_max_side, to_gray
 
 MIN_IMAGE_SIDE = 32  # pixels; smaller images do not contain enough structure for keypoints
@@ -61,15 +62,15 @@ class CopyMoveCluster:
 
     @property
     def inliers(self) -> int:
-        return int(len(self.src))
+        return len(self.src)
 
-    def flipped(self) -> "CopyMoveCluster":
+    def flipped(self) -> CopyMoveCluster:
         """Same copy pair seen from the other side (dst becomes the original region)."""
         import cv2
 
         return CopyMoveCluster(self.dst, self.src, cv2.invertAffineTransform(self.matrix))
 
-    def transform_info(self) -> Dict[str, float]:
+    def transform_info(self) -> dict[str, float]:
         a, b, _ = self.matrix[0]
         # Shift = how far the copy's centre moved from the original's centre (sign = real direction).
         # The matrix translation is not used: with rotation it describes a turn around pixel (0, 0).
@@ -90,8 +91,8 @@ class AlgorithmReport:
     name: str
     keypoints: int = 0
     candidate_pairs: int = 0
-    clusters: List[CopyMoveCluster] = field(default_factory=list)
-    error: Optional[str] = None
+    clusters: list[CopyMoveCluster] = field(default_factory=list)
+    error: str | None = None
 
     @property
     def best_inliers(self) -> int:
@@ -101,7 +102,7 @@ class AlgorithmReport:
     def detected(self) -> bool:
         return self.best_inliers >= Config.FORGERY_MIN_INLIERS
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "algorithm": self.name,
             "keypoints": self.keypoints,
@@ -124,21 +125,23 @@ def _akaze_factory(_: int) -> Any:
     return create(threshold=Config.FORGERY_AKAZE_THRESHOLD)
 
 
-def _build_algorithms() -> Dict[str, FeatureAlgorithm]:
+def _build_algorithms() -> dict[str, FeatureAlgorithm]:
     import cv2
 
     return {
         "SIFT": FeatureAlgorithm("SIFT", lambda n: cv2.SIFT_create(nfeatures=n), cv2.NORM_L2),
-        "ORB": FeatureAlgorithm("ORB", lambda n: cv2.ORB_create(nfeatures=n, scaleFactor=1.2, nlevels=8), cv2.NORM_HAMMING),
+        "ORB": FeatureAlgorithm(
+            "ORB", lambda n: cv2.ORB_create(nfeatures=n, scaleFactor=1.2, nlevels=8), cv2.NORM_HAMMING
+        ),
         "AKAZE": FeatureAlgorithm("AKAZE", _akaze_factory, cv2.NORM_HAMMING),
     }
 
 
 # --------------------------------------------------------------------------- pure helper functions
-def dedupe_keypoints(keypoints: Sequence[Any], limit: int) -> List[Any]:
+def dedupe_keypoints(keypoints: Sequence[Any], limit: int) -> list[Any]:
     """Keep the strongest keypoint per pixel location (SIFT/ORB emit duplicates with other
     orientations / octaves, which would match each other) and at most ``limit`` keypoints."""
-    best: Dict[Tuple[int, int], Any] = {}
+    best: dict[tuple[int, int], Any] = {}
     for kp in keypoints:
         key = (int(round(kp.pt[0])), int(round(kp.pt[1])))
         if key not in best or kp.response > best[key].response:
@@ -146,7 +149,7 @@ def dedupe_keypoints(keypoints: Sequence[Any], limit: int) -> List[Any]:
     return sorted(best.values(), key=lambda k: k.response, reverse=True)[:limit]
 
 
-def extract_features(gray: np.ndarray, algorithm: FeatureAlgorithm) -> Tuple[np.ndarray, Optional[np.ndarray]]:
+def extract_features(gray: np.ndarray, algorithm: FeatureAlgorithm) -> tuple[np.ndarray, np.ndarray | None]:
     """Detect + describe keypoints. Returns (points (N, 2), descriptors or None)."""
     detector = algorithm.factory(Config.FORGERY_MAX_KEYPOINTS)
     keypoints = dedupe_keypoints(detector.detect(gray, None), Config.FORGERY_MAX_KEYPOINTS)
@@ -157,7 +160,7 @@ def extract_features(gray: np.ndarray, algorithm: FeatureAlgorithm) -> Tuple[np.
     return points, descriptors
 
 
-def _unique_partner(i: int, neighbours: Sequence[Any], ratio: float) -> Optional[int]:
+def _unique_partner(i: int, neighbours: Sequence[Any], ratio: float) -> int | None:
     """Index of keypoint i's match if it passes the 2NN ratio test, else None.
 
     ">=" also rejects the 0/0 case: several identical copies (tiles, repeated texture) are ambiguous.
@@ -168,7 +171,7 @@ def _unique_partner(i: int, neighbours: Sequence[Any], ratio: float) -> Optional
     return others[0].trainIdx
 
 
-def _canonical(p: np.ndarray, q: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+def _canonical(p: np.ndarray, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Left-most point first, so every pair of one copy operation points in the same direction for RANSAC.
 
     This is only a consistent *temporary* order; the real source/copy direction is decided later by
@@ -178,11 +181,11 @@ def _canonical(p: np.ndarray, q: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
 
 def self_match(
     points: np.ndarray,
-    descriptors: Optional[np.ndarray],
+    descriptors: np.ndarray | None,
     norm_type: int,
     ratio: float,
     min_shift: float,
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """Match descriptors against themselves; returns canonical (src, dst) point pairs.
 
     For keypoint i the k-NN list is [i itself, best other, second best other, ...].
@@ -211,11 +214,11 @@ def find_clusters(
     min_inliers: int,
     max_clusters: int,
     reproj_threshold: float,
-) -> List[CopyMoveCluster]:
+) -> list[CopyMoveCluster]:
     """Repeated RANSAC: each pass extracts the largest group of pairs sharing one similarity transform."""
     import cv2
 
-    clusters: List[CopyMoveCluster] = []
+    clusters: list[CopyMoveCluster] = []
     remaining_src, remaining_dst = src, dst
     for _ in range(max_clusters):
         if len(remaining_src) < max(min_inliers, 3):
@@ -250,7 +253,7 @@ def _seam_strength(gradient: np.ndarray, mask: np.ndarray) -> float:
     return float(gradient[border].mean() / (gradient[band].mean() + 1e-6))
 
 
-def _pasted_mask(gray: np.ndarray, cluster: CopyMoveCluster) -> Optional[np.ndarray]:
+def _pasted_mask(gray: np.ndarray, cluster: CopyMoveCluster) -> np.ndarray | None:
     """Pixels around ``cluster.dst`` whose value equals the transformed ``src`` content (the copied area)."""
     import cv2
 
@@ -268,7 +271,7 @@ def _pasted_mask(gray: np.ndarray, cluster: CopyMoveCluster) -> Optional[np.ndar
     return (labels == np.bincount(ids).argmax()).astype(np.uint8)
 
 
-def estimate_copy_direction(gray: np.ndarray, cluster: CopyMoveCluster) -> Optional[bool]:
+def estimate_copy_direction(gray: np.ndarray, cluster: CopyMoveCluster) -> bool | None:
     """True: ``cluster.dst`` is the pasted copy; False: ``cluster.src`` is; None: cannot be decided."""
     import cv2
 
@@ -286,7 +289,7 @@ def estimate_copy_direction(gray: np.ndarray, cluster: CopyMoveCluster) -> Optio
     return seam_dst > seam_src
 
 
-def orient_cluster(gray: np.ndarray, cluster: CopyMoveCluster) -> Tuple[CopyMoveCluster, bool]:
+def orient_cluster(gray: np.ndarray, cluster: CopyMoveCluster) -> tuple[CopyMoveCluster, bool]:
     """Return the cluster with src = original and dst = copy, plus whether that direction is known."""
     dst_is_copy = estimate_copy_direction(gray, cluster)
     if dst_is_copy is None:
@@ -301,7 +304,7 @@ def forgery_score(best_inliers: int, agreeing_algorithms: int, min_inliers: int)
     return float(min(0.98, max(0.02, score)))
 
 
-def _bbox(points: np.ndarray, scale: float) -> List[int]:
+def _bbox(points: np.ndarray, scale: float) -> list[int]:
     x1, y1 = points.min(axis=0) / scale
     x2, y2 = points.max(axis=0) / scale
     pad = 6 / scale
@@ -318,10 +321,10 @@ class OpenCVForgeryDetector(BaseDetector):
     version_target = "v0.2"
     enabled = True
 
-    def __init__(self, algorithms: Optional[Sequence[str]] = None) -> None:
+    def __init__(self, algorithms: Sequence[str] | None = None) -> None:
         self.algorithm_names = list(algorithms or Config.FORGERY_ALGORITHMS)
 
-    def analyze(self, image_bytes: bytes, context: Optional[Dict[str, Any]] = None) -> DetectorResult:
+    def analyze(self, image_bytes: bytes, context: dict[str, Any] | None = None) -> DetectorResult:
         try:
             rgb = decode_rgb(image_bytes)
         except ImageDecodeError as exc:
@@ -351,37 +354,43 @@ class OpenCVForgeryDetector(BaseDetector):
         report = AlgorithmReport(algorithm.name)
         try:
             points, descriptors = extract_features(gray, algorithm)
-            report.keypoints = int(len(points))
+            report.keypoints = len(points)
             src, dst = self_match(
                 points, descriptors, algorithm.norm_type, Config.FORGERY_RATIO, Config.FORGERY_MIN_SHIFT
             )
-            report.candidate_pairs = int(len(src))
+            report.candidate_pairs = len(src)
             report.clusters = find_clusters(
                 src, dst, Config.FORGERY_MIN_INLIERS, Config.FORGERY_MAX_CLUSTERS, Config.FORGERY_RANSAC_THRESHOLD
             )
-        except Exception as exc:  # one failing algorithm must not hide the others' results
+        except Exception as exc:  # pylint: disable=broad-exception-caught  # one failing algorithm must not hide the others
             report.error = str(exc)
         return report
 
     # ------------------------------------------------------------------ aggregation
-    def _build_result(self, reports: List[AlgorithmReport], scale: float, gray: np.ndarray) -> DetectorResult:
+    def _build_result(self, reports: list[AlgorithmReport], scale: float, gray: np.ndarray) -> DetectorResult:
         working = [r for r in reports if r.error is None]
         if not working:
-            return self.error_result("Hiçbir anahtar nokta algoritması çalıştırılamadı.", algorithms=[r.to_dict() for r in reports])
+            return self.error_result(
+                "Hiçbir anahtar nokta algoritması çalıştırılamadı.",
+                algorithms=[r.to_dict() for r in reports],
+            )
 
         details = self._base_details(reports, gray.shape[:2])
         findings = [self._algorithm_line(r) for r in reports]
-        if sum(r.keypoints for r in working) < Config.FORGERY_MIN_INLIERS * 2:
-            # Flat / featureless images (e.g. a single colour): no evidence either way, so no vote.
-            return self.make_result(
-                status=DetectorStatus.COMPLETED,
-                verdict=VerdictLevel.UNAVAILABLE,
-                score=None,
-                summary="Görselde yeterli anahtar nokta yok (düz/dokusuz görsel); kopyala-yapıştır değerlendirilemedi.",
-                findings=findings,
-                details=details,
-            )
+        featureless = self._featureless_result(working, findings, details)
+        if featureless is not None:
+            return featureless
 
+        return self._scored_result(working, findings, details, scale, gray)
+
+    def _scored_result(
+        self,
+        working: list[AlgorithmReport],
+        findings: list[str],
+        details: dict[str, Any],
+        scale: float,
+        gray: np.ndarray,
+    ) -> DetectorResult:
         best, agreeing, score = self._aggregate(working)
         regions, lines = self._regions(best, scale, gray)  # empty when no cluster reaches FORGERY_MIN_INLIERS
         details.update(
@@ -393,7 +402,7 @@ class OpenCVForgeryDetector(BaseDetector):
         )
         return self.make_result(
             status=DetectorStatus.COMPLETED,
-            verdict=self._verdict(score),
+            verdict=score_to_verdict(score),
             confidence=round(abs(score - 0.5) * 2, 4),
             score=round(score, 4),
             summary=self._summary(regions, agreeing, len(working)),
@@ -401,15 +410,30 @@ class OpenCVForgeryDetector(BaseDetector):
             details=details,
         )
 
+    def _featureless_result(
+        self, working: list[AlgorithmReport], findings: list[str], details: dict[str, Any]
+    ) -> DetectorResult | None:
+        if sum(r.keypoints for r in working) >= Config.FORGERY_MIN_INLIERS * 2:
+            return None
+        # Flat / featureless images (e.g. a single colour): no evidence either way, so no vote.
+        return self.make_result(
+            status=DetectorStatus.COMPLETED,
+            verdict=VerdictLevel.UNAVAILABLE,
+            score=None,
+            summary="Görselde yeterli anahtar nokta yok (düz/dokusuz görsel); kopyala-yapıştır değerlendirilemedi.",
+            findings=findings,
+            details=details,
+        )
+
     @staticmethod
-    def _aggregate(working: List[AlgorithmReport]) -> Tuple[AlgorithmReport, int, float]:
+    def _aggregate(working: list[AlgorithmReport]) -> tuple[AlgorithmReport, int, float]:
         """Algorithm with the largest copy cluster, how many algorithms confirm a copy, and the final score."""
         best = max(working, key=lambda r: r.best_inliers)
         agreeing = sum(1 for r in working if r.detected)
         return best, agreeing, forgery_score(best.best_inliers, agreeing, Config.FORGERY_MIN_INLIERS)
 
     @staticmethod
-    def _base_details(reports: List[AlgorithmReport], analysed_hw: Tuple[int, int]) -> Dict[str, Any]:
+    def _base_details(reports: list[AlgorithmReport], analysed_hw: tuple[int, int]) -> dict[str, Any]:
         return {
             "algorithm": " + ".join(r.name for r in reports) + " · self-matching + RANSAC",
             "algorithms": [r.to_dict() for r in reports],
@@ -420,7 +444,7 @@ class OpenCVForgeryDetector(BaseDetector):
         }
 
     @staticmethod
-    def _region_line(region: Dict[str, Any]) -> str:
+    def _region_line(region: dict[str, Any]) -> str:
         t = region["transform"]
         direction = "kaynak → kopya" if region["direction_known"] else "yön belirsiz"
         return (
@@ -429,15 +453,9 @@ class OpenCVForgeryDetector(BaseDetector):
         )
 
     @staticmethod
-    def _verdict(score: float) -> VerdictLevel:
-        if score >= Config.AI_THRESHOLD_DETECTED:
-            return VerdictLevel.AI_DETECTED
-        if score >= Config.AI_THRESHOLD_SUSPICIOUS:
-            return VerdictLevel.SUSPICIOUS
-        return VerdictLevel.CLEAN
-
-    @staticmethod
-    def _regions(report: AlgorithmReport, scale: float, gray: np.ndarray) -> Tuple[List[Dict[str, Any]], List[List[int]]]:
+    def _regions(
+        report: AlgorithmReport, scale: float, gray: np.ndarray
+    ) -> tuple[list[dict[str, Any]], list[list[int]]]:
         """Bounding boxes (original-image pixels) of every source/copy region + sampled match lines."""
         regions, lines = [], []
         detected = [c for c in report.clusters if c.inliers >= Config.FORGERY_MIN_INLIERS]
@@ -453,7 +471,7 @@ class OpenCVForgeryDetector(BaseDetector):
                 "transform": cluster.transform_info(),
             })
             step = max(1, cluster.inliers // MAX_LINES_PER_REGION)
-            for (x1, y1), (x2, y2) in zip(cluster.src[::step], cluster.dst[::step]):
+            for (x1, y1), (x2, y2) in zip(cluster.src[::step], cluster.dst[::step], strict=True):
                 lines.append([int(x1 / scale), int(y1 / scale), int(x2 / scale), int(y2 / scale), idx])
         return regions, lines
 
@@ -468,7 +486,7 @@ class OpenCVForgeryDetector(BaseDetector):
         )
 
     @staticmethod
-    def _summary(regions: List[Dict[str, Any]], agreeing: int, working: int) -> str:
+    def _summary(regions: list[dict[str, Any]], agreeing: int, working: int) -> str:
         if not regions:
             return "Görselin içinde birbirinin kopyası olan bölge bulunamadı (kopyala-yapıştır izi yok)."
         return (

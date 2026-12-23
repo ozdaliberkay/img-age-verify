@@ -28,12 +28,13 @@ Bilgisayar kontrollü fareler.
 
 import random
 from collections import deque
+from typing import ClassVar
 
 from maze import DIR_NAMES, DIRECTIONS
 
 
 class MemoryAgent:
-    PHASE_NAMES = {
+    PHASE_NAMES: ClassVar[dict[str, str]] = {
         "explore": "kutular geziliyor",
         "corridor": "peynirin yolu geziliyor",
         "to_cheese": "peynire gidiyor",
@@ -104,21 +105,23 @@ class MemoryAgent:
         """Sadece bilinen (1) kutulardan geçerek hedeflerden en yakınına giden yol."""
         prev = {start: None}
         queue = deque([start])
-        found = None
-        while queue:
-            pos = queue.popleft()
-            if pos in goals:
-                found = pos
-                break
-            for _, n in self.maze.neighbors(pos):
-                if n not in prev and (self.visited(n) or n in goals):
-                    prev[n] = pos
-                    queue.append(n)
+        found = self._bfs_until_goal(queue, prev, goals)
         route, pos = [], found
         while pos is not None and pos != start:
             route.append(pos)
             pos = prev[pos]
         return route[::-1]
+
+    def _bfs_until_goal(self, queue, prev, goals):
+        while queue:
+            pos = queue.popleft()
+            if pos in goals:
+                return pos
+            for _, n in self.maze.neighbors(pos):
+                if n not in prev and (self.visited(n) or n in goals):
+                    prev[n] = pos
+                    queue.append(n)
+        return None
 
     # ------------------------------------------------------------ karar
     def choose_direction(self):
@@ -154,24 +157,31 @@ class MemoryAgent:
                 return None
 
         if not self.route:
-            direction, target, is_backtrack = self.choose_direction()
-            if direction is None:
-                # Yığın boş ama gidilecek yer var: bilinen yollardan oraya git
-                targets = {n for p in self._open_frontier() for _, n in self.maze.neighbors(p)
-                           if self.visited(n)}
-                self.route = self._known_route(self.mouse.pos, targets)
-                if not self.route:
-                    self.phase = "done"
-                    return None
-            else:
-                if is_backtrack:
-                    self.stack.pop()
-                else:
-                    self.stack.append(self.mouse.pos)
-                self.mouse.move(direction)
-                self._mark(self.mouse.pos)
-                return direction
+            explored = self._explore_step()
+            if explored is not None or self.phase == "done":
+                return explored
 
+        return self._follow_route()
+
+    def _explore_step(self):
+        direction, _target, is_backtrack = self.choose_direction()
+        if direction is None:
+            # Yığın boş ama gidilecek yer var: bilinen yollardan oraya git
+            targets = {n for p in self._open_frontier() for _, n in self.maze.neighbors(p)
+                       if self.visited(n)}
+            self.route = self._known_route(self.mouse.pos, targets)
+            if not self.route:
+                self.phase = "done"
+            return None
+        if is_backtrack:
+            self.stack.pop()
+        else:
+            self.stack.append(self.mouse.pos)
+        self.mouse.move(direction)
+        self._mark(self.mouse.pos)
+        return direction
+
+    def _follow_route(self):
         nxt = self.route.pop(0)
         direction = self._direction_to(self.mouse.pos, nxt)
         self.mouse.move(direction)
@@ -202,7 +212,7 @@ class QLearningAgent:
         self.epsilon = epsilon
         self.epsilon_min = epsilon_min
         self.epsilon_decay = epsilon_decay
-        self.rng = random.Random(seed)
+        self.rng = random.Random(seed)  # noqa: S311 - seeded gameplay RNG, not cryptography
         self.q = {}                         # (konum) -> [4 eylemin değeri]
         self.episode_steps = []             # her bölümde kaç adım sürdü
 
@@ -230,7 +240,8 @@ class QLearningAgent:
         for _ in range(episodes):
             state = self.start
             steps = 0
-            for steps in range(1, max_steps + 1):
+            for step_count in range(1, max_steps + 1):
+                steps = step_count
                 if self.rng.random() < self.epsilon:
                     action = self.rng.randrange(len(DIR_NAMES))
                 else:

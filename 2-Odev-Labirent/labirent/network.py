@@ -12,6 +12,7 @@ Mesajlar satır sonu ile ayrılmış JSON nesneleridir:
     host -> istemci : {"type": "state", "players": {...}, "winner": null}
 """
 
+import contextlib
 import json
 import queue
 import socket
@@ -109,17 +110,16 @@ class Connection:
 
     def close(self):
         self.alive = False
-        try:
+        with contextlib.suppress(OSError):
             self.sock.shutdown(socket.SHUT_RDWR)
-        except OSError:
-            pass
         self.sock.close()
 
 
 class Host:
     """Sunucu: portu dinler, arka planda tek bir rakibin bağlanmasını bekler."""
 
-    def __init__(self, port=DEFAULT_PORT, bind="0.0.0.0"):
+    def __init__(self, port=DEFAULT_PORT, bind="0.0.0.0"):  # noqa: S104  # nosec B104
+        # LAN homework: listen on all IPv4 interfaces so a peer can use the advertised local IP.
         self.server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.server.bind((bind, port))

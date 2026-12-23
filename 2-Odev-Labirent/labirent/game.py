@@ -19,7 +19,6 @@ import sys
 import time
 
 import pygame
-
 from agents import MemoryAgent, QLearningAgent
 from maze import Maze, Mouse
 from network import DEFAULT_PORT, Host, NetGame, connect, local_ip
@@ -129,6 +128,17 @@ class App:
         self.conn = None
         self.ai_delay = 0.12          # saniye / hamle (+ ve - ile değişir)
         self.show_memory = False      # kutulardaki 0/1 sayıları (H ile açılır)
+        self.mode = 0
+        self.facing = {1: "RIGHT", 2: "RIGHT"}
+        self.start_time = 0.0
+        self.end_time = None
+        self.last_ai = 0.0
+        self.mouse = None
+        self.agent = None
+        self.plan = []
+        self.rl = None
+        self.net = None
+        self.player_id = 1
 
     # ---------------------------------------------------------------- modlar
     def start_mode(self, index):
@@ -184,37 +194,46 @@ class App:
     # ---------------------------------------------------------------- olaylar
     def handle_key(self, key):
         if key == pygame.K_ESCAPE:
-            if self.state == "menu":
-                return False
-            self.close_network()
-            self.state = "menu"
-            return True
-
+            return self._handle_escape()
         if self.state == "menu":
-            if key in (pygame.K_UP, pygame.K_w):
-                self.menu_index = (self.menu_index - 1) % len(MENU_ITEMS)
-            elif key in (pygame.K_DOWN, pygame.K_s):
-                self.menu_index = (self.menu_index + 1) % len(MENU_ITEMS)
-            elif key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                self.start_mode(self.menu_index)
-            elif pygame.K_1 <= key <= pygame.K_5:
-                self.menu_index = key - pygame.K_1
-                self.start_mode(self.menu_index)
-            return True
-
+            return self._handle_menu_key(key)
         if self.state == "ip":
-            if key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                try:
-                    self.conn = connect(self.ip_text.strip(), DEFAULT_PORT)
-                    self.net = NetGame(self.maze)
-                    self.player_id = 2
-                    self.state = "net"
-                except OSError as exc:
-                    self.message = f"Bağlanılamadı: {exc}"
-            elif key == pygame.K_BACKSPACE:
-                self.ip_text = self.ip_text[:-1]
-            return True
+            return self._handle_ip_key(key)
+        return self._handle_play_key(key)
 
+    def _handle_escape(self):
+        if self.state == "menu":
+            return False
+        self.close_network()
+        self.state = "menu"
+        return True
+
+    def _handle_menu_key(self, key):
+        if key in (pygame.K_UP, pygame.K_w):
+            self.menu_index = (self.menu_index - 1) % len(MENU_ITEMS)
+        elif key in (pygame.K_DOWN, pygame.K_s):
+            self.menu_index = (self.menu_index + 1) % len(MENU_ITEMS)
+        elif key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            self.start_mode(self.menu_index)
+        elif pygame.K_1 <= key <= pygame.K_5:
+            self.menu_index = key - pygame.K_1
+            self.start_mode(self.menu_index)
+        return True
+
+    def _handle_ip_key(self, key):
+        if key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            try:
+                self.conn = connect(self.ip_text.strip(), DEFAULT_PORT)
+                self.net = NetGame(self.maze)
+                self.player_id = 2
+                self.state = "net"
+            except OSError as exc:
+                self.message = f"Bağlanılamadı: {exc}"
+        elif key == pygame.K_BACKSPACE:
+            self.ip_text = self.ip_text[:-1]
+        return True
+
+    def _handle_play_key(self, key):
         if key == pygame.K_r:
             self.restart()
         elif key in (pygame.K_PLUS, pygame.K_KP_PLUS, pygame.K_EQUALS):
@@ -224,55 +243,70 @@ class App:
         elif key == pygame.K_h:
             self.show_memory = not self.show_memory
         elif key in KEYS:
-            direction = KEYS[key]
-            if self.state == "play" and self.mode == 0:
-                self.facing[1] = direction
-                self.mouse.move(direction)
-            elif self.state == "net":
-                self.facing[self.player_id] = direction
-                if self.player_id == 1:
-                    self.net.apply_move(1, direction)
-                    self.conn.send(self.net.to_dict())
-                else:
-                    self.conn.send({"type": "move", "dir": direction})
+            self._apply_direction(KEYS[key])
         return True
+
+    def _apply_direction(self, direction):
+        if self.state == "play" and self.mode == 0:
+            self.facing[1] = direction
+            self.mouse.move(direction)
+        elif self.state == "net":
+            self.facing[self.player_id] = direction
+            if self.player_id == 1:
+                self.net.apply_move(1, direction)
+                self.conn.send(self.net.to_dict())
+            else:
+                self.conn.send({"type": "move", "dir": direction})
 
     # ---------------------------------------------------------------- güncelleme
     def update(self):
         now = time.time()
         if self.state == "play":
-            if self.mode in (1, 2) and now - self.last_ai >= self.ai_delay:
-                self.last_ai = now
-                if self.mode == 1:
-                    d = self.agent.step()
-                elif self.plan:
-                    d = self.plan.pop(0)
-                    self.mouse.move(d)
-                else:
-                    d = None
-                if d:
-                    self.facing[1] = d
-            finished = self.agent.done if self.mode == 1 else self.mouse.found_cheese
-            if finished:
-                self.end_time = now
-                self.state = "won"
-
+            self._update_play(now)
         elif self.state == "wait":
-            if self.host.connection:
-                self.conn = self.host.connection
-                self.conn.send(self.net.to_dict())
-                self.state = "net"
-
+            self._update_wait()
         elif self.state == "net":
-            for msg in self.conn.messages():
-                if msg["type"] == "disconnect":
-                    self.message = "Rakibin bağlantısı koptu"
-                elif msg["type"] == "move" and self.player_id == 1:
-                    self.facing[2] = msg["dir"]
-                    self.net.apply_move(2, msg["dir"])
-                    self.conn.send(self.net.to_dict())
-                elif msg["type"] == "state" and self.player_id == 2:
-                    self.net.load_dict(msg)
+            self._update_net()
+
+    def _update_play(self, now):
+        if self.mode in (1, 2) and now - self.last_ai >= self.ai_delay:
+            self.last_ai = now
+            direction = self._ai_step()
+            if direction:
+                self.facing[1] = direction
+        finished = self.agent.done if self.mode == 1 else self.mouse.found_cheese
+        if finished:
+            self.end_time = now
+            self.state = "won"
+
+    def _ai_step(self):
+        if self.mode == 1:
+            return self.agent.step()
+        if self.plan:
+            direction = self.plan.pop(0)
+            self.mouse.move(direction)
+            return direction
+        return None
+
+    def _update_wait(self):
+        if self.host.connection:
+            self.conn = self.host.connection
+            self.conn.send(self.net.to_dict())
+            self.state = "net"
+
+    def _update_net(self):
+        for msg in self.conn.messages():
+            self._handle_net_message(msg)
+
+    def _handle_net_message(self, msg):
+        if msg["type"] == "disconnect":
+            self.message = "Rakibin bağlantısı koptu"
+        elif msg["type"] == "move" and self.player_id == 1:
+            self.facing[2] = msg["dir"]
+            self.net.apply_move(2, msg["dir"])
+            self.conn.send(self.net.to_dict())
+        elif msg["type"] == "state" and self.player_id == 2:
+            self.net.load_dict(msg)
 
     # ---------------------------------------------------------------- çizim
     def cell_center(self, pos):
@@ -358,26 +392,34 @@ class App:
             for pos in self.mouse.path:
                 pygame.draw.circle(self.screen, (120, 170, 120), self.cell_center(pos), 4)
         draw_mouse(self.screen, self.cell_center(self.mouse.pos), (70, 70, 75), self.facing[1])
+        self.draw_hud(self._play_hud_lines())
+        if self.state == "won":
+            self._draw_win_banner()
+
+    def _play_hud_lines(self):
         names = ["Kullanıcı modu", "Bilgisayar - Hafıza (0/1) algoritması",
                  "Bilgisayar - Reinforcement Learning (Q-Learning)"]
         lines = [f"{names[self.mode]}    Hamle: {self.mouse.moves}    Süre: {self.elapsed():.1f} sn"]
-        if self.mode == 0:
-            lines.append(f"Ok tuşları / WASD ile oyna.   Duvara çarpma: {self.mouse.bumps} (hamle sayılmaz)")
-        elif self.mode == 1:
-            a = self.agent
-            cheese = (f"{a.cheese_seen_at}. hamlede fark edildi, en sona bırakıldı"
-                      if a.cheese_seen_at is not None else "henüz bulunmadı")
-            lines.append(f"Gezilen kutu: {a.visited_count}   Peynir yolu: {cheese}   Durum: {a.phase_name}")
-        else:
-            lines.append(self.message + f"   En kısa yol: {self.maze.shortest_path_length(self.mouse.start)} hamle")
+        lines.append(self._play_mode_detail())
         lines.append("R: yeniden başlat   +/-: hız   H: 0/1 göster   ESC: menü" if self.mode == 1
                      else "R: yeniden başlat   +/-: hız   ESC: menü")
-        self.draw_hud(lines)
-        if self.state == "won":
-            if self.mode == 1:
-                self.banner("Tüm kutular gezildi, peynire en son ulaşıldı!", GREEN)
-            else:
-                self.banner(f"Peynir bulundu!  {self.mouse.moves} hamle", GREEN)
+        return lines
+
+    def _play_mode_detail(self):
+        if self.mode == 0:
+            return f"Ok tuşları / WASD ile oyna.   Duvara çarpma: {self.mouse.bumps} (hamle sayılmaz)"
+        if self.mode == 1:
+            agent = self.agent
+            cheese = (f"{agent.cheese_seen_at}. hamlede fark edildi, en sona bırakıldı"
+                      if agent.cheese_seen_at is not None else "henüz bulunmadı")
+            return f"Gezilen kutu: {agent.visited_count}   Peynir yolu: {cheese}   Durum: {agent.phase_name}"
+        return self.message + f"   En kısa yol: {self.maze.shortest_path_length(self.mouse.start)} hamle"
+
+    def _draw_win_banner(self):
+        if self.mode == 1:
+            self.banner("Tüm kutular gezildi, peynire en son ulaşıldı!", GREEN)
+        else:
+            self.banner(f"Peynir bulundu!  {self.mouse.moves} hamle", GREEN)
 
     def draw_ip(self):
         self.draw_maze()
@@ -398,41 +440,67 @@ class App:
 
     def draw_net(self):
         self.draw_maze()
+        self._draw_net_mice()
+        self.draw_hud(self._net_hud_lines(), BLUE if self.player_id == 1 else YELLOW)
+        self._draw_net_winner()
+
+    def _draw_net_mice(self):
         colors = {1: (70, 70, 75), 2: (235, 235, 235)}
         for pid, mouse in self.net.mice.items():
             draw_mouse(self.screen, self.cell_center(mouse.pos), colors[pid], self.facing[pid])
+
+    def _net_hud_lines(self):
         me = "1. fare (koyu, host)" if self.player_id == 1 else "2. fare (beyaz)"
         m1, m2 = self.net.mice[1], self.net.mice[2]
-        lines = [
+        hint = ("R: yeni tur   " if self.player_id == 1 else "") + "Ok tuşları / WASD   ESC: menü"
+        if self.message:
+            hint += f"   ·  {self.message}"
+        return [
             f"Çoklu kullanıcı  -  Sen: {me}",
             f"1. fare hamle: {m1.moves}      2. fare hamle: {m2.moves}",
-            ("R: yeni tur   " if self.player_id == 1 else "") + "Ok tuşları / WASD   ESC: menü"
-            + (f"   ·  {self.message}" if self.message else ""),
+            hint,
         ]
-        self.draw_hud(lines, BLUE if self.player_id == 1 else YELLOW)
-        if self.net.winner:
-            won = self.net.winner == self.player_id
-            text = "Kazandın!" if won else "Rakip peyniri önce buldu!"
-            winner_moves = self.net.mice[self.net.winner].moves
-            self.banner(f"{text}  ({winner_moves} hamle)", GREEN if won else RED)
+
+    def _draw_net_winner(self):
+        if not self.net.winner:
+            return
+        won = self.net.winner == self.player_id
+        text = "Kazandın!" if won else "Rakip peyniri önce buldu!"
+        winner_moves = self.net.mice[self.net.winner].moves
+        self.banner(f"{text}  ({winner_moves} hamle)", GREEN if won else RED)
 
     # ---------------------------------------------------------------- döngü
     def run(self):
         running = True
         while running:
-            for event in pygame.event.get():
-                if event.type == pygame.QUIT:
-                    running = False
-                elif event.type == pygame.KEYDOWN:
-                    running = self.handle_key(event.key)
-                elif event.type == pygame.TEXTINPUT and self.state == "ip":
-                    if all(ch.isdigit() or ch == "." for ch in event.text) and len(self.ip_text) < 15:
-                        self.ip_text += event.text
+            running = self._pump_events(running)
             self.update()
             self.draw()
             self.clock.tick(60)
         self.close_network()
         pygame.quit()
+
+    def _pump_events(self, running):
+        for event in pygame.event.get():
+            running = self._handle_event(event, running)
+        return running
+
+    def _handle_event(self, event, running):
+        if event.type == pygame.QUIT:
+            return False
+        if event.type == pygame.KEYDOWN:
+            return self.handle_key(event.key)
+        if self._accept_ip_text(event):
+            self.ip_text += event.text
+        return running
+
+    def _accept_ip_text(self, event):
+        return (
+            event.type == pygame.TEXTINPUT
+            and self.state == "ip"
+            and all(ch.isdigit() or ch == "." for ch in event.text)
+            and len(self.ip_text) < 15
+        )
 
 
 if __name__ == "__main__":

@@ -6,16 +6,15 @@ import time
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
-import pygame  # noqa: E402
-
-from game import App  # noqa: E402
-from network import connect, DEFAULT_PORT  # noqa: E402
+import pygame  # pylint: disable=wrong-import-position
+from game import App  # pylint: disable=wrong-import-position
+from network import DEFAULT_PORT, connect  # pylint: disable=wrong-import-position
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "screenshots")
 os.makedirs(OUT, exist_ok=True)
 
 
-def save(app, name):
+def save(app, name):  # pylint: disable=redefined-outer-name
     if app.state in ("play", "won"):      # ekransız çalıştığı için süreyi hamleye göre ayarla
         app.start_time = time.time() - app.mouse.moves * app.ai_delay
         app.end_time = None if app.state == "play" else time.time()

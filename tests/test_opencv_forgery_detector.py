@@ -20,12 +20,18 @@ from detectors.opencv_forgery_detector import (
     orient_cluster,
     self_match,
 )
-from tests.helpers import encode, encode_jpeg, paste_copy, paste_rotated_copy, textured_image
+from tests.helpers import (
+    encode,
+    encode_jpeg,
+    paste_copy,
+    paste_rotated_copy,
+    textured_image,
+)
 
 SRC_XY, DST_XY, SIZE = (80, 60), (320, 300), 110
 
 
-def _inside(bbox, x, y, w, h, tol=12):
+def _inside(bbox, x, y, w, h, tol=12):  # pylint: disable=too-many-arguments,too-many-positional-arguments
     """True when bbox [x1, y1, x2, y2] lies within the (x, y, w, h) block, allowing a small tolerance."""
     x1, y1, x2, y2 = bbox
     return x1 >= x - tol and y1 >= y - tol and x2 <= x + w + tol and y2 <= y + h + tol
@@ -80,7 +86,8 @@ def test_copy_pasted_to_the_left_keeps_true_source_and_direction(seed, encoder):
     assert region["transform"]["dx"] == pytest.approx(dst_xy[0] - src_xy[0], abs=4)  # -240
     assert region["transform"]["dy"] == pytest.approx(dst_xy[1] - src_xy[1], abs=4)  # -240
     lx1, ly1, lx2, ly2, _ = result.details["match_lines"][0]
-    assert _inside([lx1, ly1, lx1, ly1], *src_xy, SIZE, SIZE) and _inside([lx2, ly2, lx2, ly2], *dst_xy, SIZE, SIZE)
+    assert _inside([lx1, ly1, lx1, ly1], *src_xy, SIZE, SIZE)
+    assert _inside([lx2, ly2, lx2, ly2], *dst_xy, SIZE, SIZE)
 
 
 def test_rotated_copy_pasted_to_the_left_points_back_to_original():
@@ -91,7 +98,8 @@ def test_rotated_copy_pasted_to_the_left_points_back_to_original():
     assert region["direction_known"] is True
     assert _inside(region["source_bbox"], *original_xy, 120, 120)
     assert _inside(region["target_bbox"], *pasted_xy, 120, 120)
-    assert region["transform"]["dx"] < 0 and region["transform"]["dy"] < 0
+    assert region["transform"]["dx"] < 0
+    assert region["transform"]["dy"] < 0
 
 
 # ----------------------------------------------------------------------------- TC-203
@@ -153,7 +161,8 @@ def test_ratio_test_rejects_ambiguous_repeated_descriptors():
     src, dst = self_match(points, descriptors, cv2.NORM_L2, ratio=0.6, min_shift=20)
 
     assert len(src) == 1
-    assert src[0].tolist() == [0, 100] and dst[0].tolist() == [100, 100]
+    assert src[0].tolist() == [0, 100]
+    assert dst[0].tolist() == [100, 100]
 
 
 def test_min_shift_discards_neighbouring_keypoints():
@@ -214,7 +223,8 @@ def test_orient_cluster_flips_pairs_when_copy_is_on_the_source_side():
     oriented, known = orient_cluster(gray, raw)
     assert known is True
     assert oriented.transform_info()["dx"] == pytest.approx(-240)
-    assert np.allclose(oriented.src, raw.dst) and np.allclose(oriented.dst, raw.src)
+    assert np.allclose(oriented.src, raw.dst)
+    assert np.allclose(oriented.dst, raw.src)
 
 
 def test_direction_is_unknown_when_no_pasted_area_is_found():
@@ -224,4 +234,5 @@ def test_direction_is_unknown_when_no_pasted_area_is_found():
     fake = CopyMoveCluster(pts, pts + 100, np.array([[1, 0, 100], [0, 1, 100]], np.float64))
 
     oriented, known = orient_cluster(gray, fake)
-    assert known is False and oriented is fake
+    assert known is False
+    assert oriented is fake

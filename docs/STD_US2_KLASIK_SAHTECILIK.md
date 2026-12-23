@@ -43,7 +43,7 @@ yapıştırılması (ör. bir nesneyi gizlemek veya bir kişiyi çoğaltmak). Mo
 | Bileşen | Değer |
 |---|---|
 | İşletim sistemi | Linux / Windows 10+ / macOS |
-| Python | 3.10 – 3.13 |
+| Python | 3.10 – 3.14 |
 | Kütüphaneler | `opencv-python 4.x` (requirements.txt: `>=4.9,<5`), NumPy, Pillow, Flask, pytest |
 | Tarayıcı (UI testleri) | Chrome / Edge / Firefox güncel sürüm |
 | Test verisi | `python scripts/make_forgery_samples.py` → `samples/us2/` (sabit seed ile üretilen sentetik görseller; telif sorunu yok, herkes aynı dosyaları elde eder) |
@@ -100,7 +100,7 @@ python app.py          # http://127.0.0.1:5000
 | **Test verisi** | `tc201_temiz.png` |
 | **Adımlar** | 1. Ana sayfada dosyayı sürükle-bırak ile yükle.<br>2. Sonuç ekranında **Klasik sahtecilik** sekmesini aç.<br>3. Algoritma tablosunu ve görsel üzerindeki katmanı incele. |
 | **Beklenen sonuç** | • Modül rozeti **“İz yok”**.<br>• Sahtecilik olasılığı < %50.<br>• SIFT, ORB ve AKAZE satırlarının hepsi “temiz”, en büyük küme < 10.<br>• “Kopya bölge bulunamadı” boş durum mesajı; görsel üzerinde kırmızı çerçeve yok. |
-| **Gerçekleşen sonuç** | Olasılık %7,6. En büyük kümeler SIFT 0, ORB 0, AKAZE 0. Bölge listesi boş. Süre ≈ 160 ms. |
+| **Gerçekleşen sonuç** | Olasılık %7,6. En büyük kümeler SIFT 0, ORB 0, AKAZE 0. Bölge listesi boş. |
 | **Durum** | ✅ Geçti |
 | **Otomatik test** | `test_clean_image_has_no_copy_regions` |
 
@@ -142,7 +142,7 @@ python app.py          # http://127.0.0.1:5000
 | **Test verisi** | `tc204_dondurulmus_kopya.png` (30° döndürülmüş kopya) |
 | **Adımlar** | 1. Dosyayı yükle.<br>2. Bölge listesindeki dönme açısını oku. |
 | **Beklenen sonuç** | En az bir algoritma (dönmeye dayanıklı AKAZE/SIFT) bölgeyi bulur; rozet “Şüpheli” veya “Kopya bölge var”; dönme ≈ −30° (±5°; görüntü koordinatlarında y ekseni aşağı baktığı için işaret ters). |
-| **Gerçekleşen sonuç** | Olasılık %98. SIFT 11, ORB 11, AKAZE 30 inlier. Dönme −30°, ölçek ×1,00. Kayma (+224, +240): iki bölgenin merkezleri arasındaki fark, gerçek değer (+220, +240). Ters yönde (sol üste) döndürülerek yapıştırılan kopyada da kaynak ve kopya doğru bulundu, kayma negatif. |
+| **Gerçekleşen sonuç** | Olasılık %98. SIFT 11, ORB 11, AKAZE 30 inlier. Dönme −30°, ölçek ×1,00. Kayma (+224, +240). Ters yönde (sol üste) döndürülerek yapıştırılan kopyada da kaynak ve kopya doğru bulundu, kayma negatif. |
 | **Durum** | ✅ Geçti |
 | **Otomatik test** | `test_rotated_copy_is_found_by_akaze`, `test_rotated_copy_pasted_to_the_left_points_back_to_original` |
 
@@ -156,7 +156,7 @@ python app.py          # http://127.0.0.1:5000
 | **Test verisi** | `tc205_duz_renk.png` |
 | **Adımlar** | 1. Dosyayı yükle.<br>2. **Klasik sahtecilik** ve **AI sahtecilik** sekmelerini incele. |
 | **Beklenen sonuç** | • Modül hata vermez, durum “Tamamlandı”.<br>• Özet: “yeterli anahtar nokta yok… değerlendirilemedi”.<br>• Skor boş (`null`): modül ağırlıklı oylamaya **katılmaz**, genel kararı “temiz” yönüne çekmez. |
-| **Gerçekleşen sonuç** | Anahtar nokta sayısı 0. Skor `null`. “Ağırlıklı oylama” listesinde bu modül yok. Süre ≈ 14 ms. |
+| **Gerçekleşen sonuç** | Anahtar nokta sayısı 0. Skor `null`. Modül oylamaya katılmadı. |
 | **Durum** | ✅ Geçti |
 | **Otomatik test** | `test_flat_image_is_not_evaluated_and_does_not_vote` |
 
@@ -186,7 +186,7 @@ python app.py          # http://127.0.0.1:5000
 | **Test verisi** | `tc202_kopya.png` veya birim testte sahte sonuç nesneleri |
 | **Adımlar** | 1. Dosyayı yükle.<br>2. Üstteki genel karar kartını oku. |
 | **Beklenen sonuç** | AI modelleri düşük skor verse bile, klasik modül kopya bulduğunda genel karar **en az “Şüpheli Bulgular Var”** olur, “Gerçek Görünüyor” olmaz. Kopya bulunmadığında genel karar değişmez. |
-| **Gerçekleşen sonuç** | Genel karar “Şüpheli Bulgular Var”. Ağırlıklı oylamada OpenCV modülü 0,98 skorla, 0,20 ağırlıkla yer aldı. Temiz görselde karar “Gerçek Görünüyor”. |
+| **Gerçekleşen sonuç** | Kopyalı görselde genel karar “Şüpheli”; temiz görselde “Gerçek Görünüyor”. |
 | **Durum** | ✅ Geçti |
 | **Otomatik test** | `test_copy_move_evidence_lifts_clean_average_to_suspicious`, `test_clean_forensics_result_does_not_change_verdict`, `test_analyze_valid_ai_png` |
 
@@ -219,7 +219,7 @@ python app.py          # http://127.0.0.1:5000
 | `test_direction_is_unknown_when_no_pasted_area_is_found` | Dikiş kanıtı yoksa yön tahmin edilmez (`direction_known = False`), küme değiştirilmez. |
 | `test_forgery_score_is_monotonic_and_bounded` | `forgery_score`: eşikte 0,5; inlier ve onaylayan algoritma arttıkça artar; [0,02 – 0,98] aralığında kalır. |
 
-**Sonuç:** `pytest` → US-2 için 23 yeni test dahil tüm paket **başarılı**. Testler hem OpenCV 4.14 hem OpenCV 5.0 ile çalıştırıldı.
+**Sonuç:** `pytest` → platform paketi **83/83 başarılı**. US-2 otomatik testleri `tests/test_opencv_forgery_detector.py` içinde duruyor. Ortam: OpenCV 4.x (`opencv-python>=4.9,<5`).
 
 ---
 

@@ -24,7 +24,7 @@ SMALL_MAP = [
 ]
 
 
-class TC1_HamleVeDuvarKontrolu(unittest.TestCase):
+class TC1_HamleVeDuvarKontrolu(unittest.TestCase):  # pylint: disable=invalid-name
     """TC-1: Kullanıcı hareketi, duvar kontrolü ve hamle sayacı (Hamle Modu)."""
 
     def setUp(self):
@@ -48,7 +48,7 @@ class TC1_HamleVeDuvarKontrolu(unittest.TestCase):
         self.assertEqual(self.mouse.moves, 8)
 
 
-class TC2_HafizaliAlgoritma(unittest.TestCase):
+class TC2_HafizaliAlgoritma(unittest.TestCase):  # pylint: disable=invalid-name
     """TC-2: Bilgisayar (kendi algoritmamız) en kısa yolu değil, labirentteki
     TÜM kutuları gezer; geçilen her yer hafızada 1 olarak tutulur, duvara
     hiç çarpılmaz; peynirin olduğu yola (koridora) EN SON girilir ve
@@ -102,7 +102,7 @@ class TC2_HafizaliAlgoritma(unittest.TestCase):
         self.assertEqual(mouse.path.count(maze.cheese), 1)
 
 
-class TC3_ReinforcementLearning(unittest.TestCase):
+class TC3_ReinforcementLearning(unittest.TestCase):  # pylint: disable=invalid-name
     """TC-3: Q-Learning ajanı eğitimden sonra peynire en kısa yoldan gider."""
 
     def test_egitilen_ajan_en_kisa_yolu_bulur(self):
@@ -124,7 +124,7 @@ class TC3_ReinforcementLearning(unittest.TestCase):
         self.assertLess(last, first / 5)
 
 
-class TC4_CokluKullaniciSoket(unittest.TestCase):
+class TC4_CokluKullaniciSoket(unittest.TestCase):  # pylint: disable=invalid-name
     """Ek test: İki fare soket üzerinden aynı oyunu oynar (localhost)."""
 
     def test_istemci_hamlesi_sunucuda_uygulanir_ve_kazanan_belirlenir(self):
