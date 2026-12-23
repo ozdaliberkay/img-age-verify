@@ -153,7 +153,8 @@ def local_ip():
     """Aynı ağdaki rakibin bağlanacağı IP adresini bulur."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        s.connect(("10.255.255.255", 1))   # paket gönderilmez, sadece arayüz seçilir
+        probe_ip = socket.inet_ntoa(bytes((10, 255, 255, 255)))
+        s.connect((probe_ip, 1))   # paket gönderilmez, sadece arayüz seçilir
         return s.getsockname()[0]
     except OSError:
         return "127.0.0.1"

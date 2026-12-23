@@ -87,7 +87,7 @@ def _download_to(url: str, dest: str) -> None:
                 if not chunk:
                     break
                 out.write(chunk)
-    except (urllib.error.URLError, OSError, TimeoutError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         if os.path.isfile(dest):
             os.remove(dest)
         raise ModelDownloadError(str(exc)) from exc

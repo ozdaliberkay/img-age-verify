@@ -212,7 +212,8 @@ class QLearningAgent:
         self.epsilon = epsilon
         self.epsilon_min = epsilon_min
         self.epsilon_decay = epsilon_decay
-        self.rng = random.Random(seed)  # noqa: S311 - seeded gameplay RNG, not cryptography
+        # Seeded gameplay RNG, not used for cryptography.
+        self.rng = random.Random(seed)  # noqa: S311
         self.q = {}                         # (konum) -> [4 eylemin değeri]
         self.episode_steps = []             # her bölümde kaç adım sürdü
 

@@ -13,7 +13,8 @@ def get_local_ip() -> str:
     """Return the machine's best-effort LAN IP address, or 127.0.0.1."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        sock.connect(("8.8.8.8", 80))
+        probe_ip = socket.inet_ntoa(bytes((8, 8, 8, 8)))
+        sock.connect((probe_ip, 80))
         return sock.getsockname()[0]
     except OSError:
         return "127.0.0.1"

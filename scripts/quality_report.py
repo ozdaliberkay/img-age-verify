@@ -78,7 +78,7 @@ def _scan_file(path: str, totals: dict[str, int], hist: Counter) -> tuple[list, 
     totals["comments"] += raw.comments + raw.multi
     totals["classes"] += sum(1 for b in items if b.letter == "C")
     totals["methods"] += len(funcs)
-    hist += block_depths(ast.parse(code))
+    hist.update(block_depths(ast.parse(code)))
     file_row = {
         "file": os.path.relpath(path, ROOT),
         "sloc": raw.sloc,

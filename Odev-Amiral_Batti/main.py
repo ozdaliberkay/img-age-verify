@@ -36,6 +36,7 @@ RADAR_CLEAR_COLOR = "#5dade2"
 PREVIEW_OK = "#6ad17a"
 PREVIEW_BAD = "#e06666"
 PREVIEW_TARGET = "#f7dc6f"
+YOUR_TURN_MSG = "It is your turn!"
 
 
 class BattleshipApp(tk.Tk):
@@ -697,7 +698,7 @@ class BattleshipApp(tk.Tk):
             self._set_controls_running(True)
             self.status_var.set("Playing vs Computer — It is your turn!")
             self.log_output("Started game vs Computer (AI). You have 3 Radars (4x4) and 2 Torpedoes (3x3).")
-            self.log_output("It is your turn!")
+            self.log_output(YOUR_TURN_MSG)
             self._refresh_all()
             return
 
@@ -813,8 +814,8 @@ class BattleshipApp(tk.Tk):
             return
 
         self.my_turn = True
-        self.status_var.set("It is your turn!")
-        self.log_output("It is your turn!")
+        self.status_var.set(YOUR_TURN_MSG)
+        self.log_output(YOUR_TURN_MSG)
         self._refresh_all()
 
     def _apply_ai_weapon(self, weapon: str, r: int, c: int) -> bool:
@@ -904,8 +905,8 @@ class BattleshipApp(tk.Tk):
             self._finish_game(player_won=False)
             return
         self.my_turn = True
-        self.status_var.set("It is your turn!")
-        self.log_output("It is your turn!")
+        self.status_var.set(YOUR_TURN_MSG)
+        self.log_output(YOUR_TURN_MSG)
         self._refresh_all()
 
     def _resolve_incoming_attack(self, weapon: str, r: int, c: int) -> bool:
