@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import socket
 import threading
-from typing import Callable, Optional
+from collections.abc import Callable
 
 
 def get_local_ip() -> str:
@@ -35,11 +36,11 @@ class NetworkManager:
         self.on_disconnected = on_disconnected
         self.on_log = on_log
 
-        self._server_sock: Optional[socket.socket] = None
-        self._conn_sock: Optional[socket.socket] = None
+        self._server_sock: socket.socket | None = None
+        self._conn_sock: socket.socket | None = None
         self._running = False
         self._lock = threading.Lock()
-        self.role: Optional[str] = None  # "server" or "client"
+        self.role: str | None = None  # "server" or "client"
 
     @property
     def is_connected(self) -> bool:
@@ -78,7 +79,7 @@ class NetworkManager:
                         self.on_connected(peer_str)
                         self._recv_loop(conn)
                         break
-                    except socket.timeout:
+                    except TimeoutError:
                         continue
             except OSError as exc:
                 if self._running:
@@ -123,23 +124,27 @@ class NetworkManager:
                 data = conn.recv(4096)
                 if not data:
                     break
-                buffer += data.decode("utf-8", errors="replace")
-                while "\n" in buffer:
-                    line, buffer = buffer.split("\n", 1)
-                    line = line.strip()
-                    if not line:
-                        continue
-                    try:
-                        msg = json.loads(line)
-                        self.on_message(msg)
-                    except json.JSONDecodeError:
-                        continue
+                buffer = self._consume_lines(buffer + data.decode("utf-8", errors="replace"))
         except OSError:
             pass
         finally:
             if self._running:
                 self._running = False
                 self.on_disconnected("Connection closed by peer.")
+
+    def _consume_lines(self, buffer: str) -> str:
+        while "\n" in buffer:
+            line, buffer = buffer.split("\n", 1)
+            self._dispatch_line(line.strip())
+        return buffer
+
+    def _dispatch_line(self, line: str) -> None:
+        if not line:
+            return
+        try:
+            self.on_message(json.loads(line))
+        except json.JSONDecodeError:
+            return
 
     def send(self, payload: dict) -> bool:
         with self._lock:
@@ -164,19 +169,13 @@ class NetworkManager:
     def _close_sockets(self) -> None:
         with self._lock:
             if self._conn_sock is not None:
-                try:
+                with contextlib.suppress(OSError):
                     self._conn_sock.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
-                try:
+                with contextlib.suppress(OSError):
                     self._conn_sock.close()
-                except OSError:
-                    pass
                 self._conn_sock = None
 
             if self._server_sock is not None:
-                try:
+                with contextlib.suppress(OSError):
                     self._server_sock.close()
-                except OSError:
-                    pass
                 self._server_sock = None

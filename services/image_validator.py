@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import io
 from dataclasses import dataclass
-from typing import Any, Dict, Set
+from typing import Any
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageOps
 
 from config import Config
 
@@ -30,7 +30,7 @@ class ImageInfo:
     is_animated: bool = False
     frame_count: int = 1
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "filename": self.filename,
             "format": self.image_format,
@@ -55,41 +55,39 @@ def format_file_size(num_bytes: int) -> str:
     return f"{num_bytes / (1024 * 1024):.2f} MB"
 
 
-def validate_and_extract_image_info(
-    filename: str,
-    file_bytes: bytes,
-    allowed_extensions: Set[str] | None = None,
-    allowed_formats: Set[str] | None = None,
-) -> ImageInfo:
-    """Validate uploaded image bytes and return ImageInfo, or raise ImageValidationError."""
-    allowed_ext = allowed_extensions or Config.ALLOWED_EXTENSIONS
-    allowed_fmt = allowed_formats or Config.ALLOWED_FORMATS
-
+def _clean_filename(filename: str) -> str:
     clean_name = (filename or "").strip()
     if not clean_name:
         raise ImageValidationError("Lütfen geçerli bir dosya seçin.")
-
     if "." not in clean_name:
-        raise ImageValidationError("Dosya uzantısı bulunamadı. Desteklenen formatlar: PNG, JPG, JPEG, GIF, WEBP, BMP, TIFF.")
+        raise ImageValidationError(
+            "Dosya uzantısı bulunamadı. Desteklenen formatlar: PNG, JPG, JPEG, GIF, WEBP, BMP, TIFF."
+        )
+    return clean_name
 
-    ext = clean_name.rsplit(".", 1)[1].lower()
+
+def _require_allowed_extension(filename: str, allowed_ext: set[str] | frozenset[str]) -> None:
+    ext = filename.rsplit(".", 1)[1].lower()
     if ext not in allowed_ext:
         raise ImageValidationError(
             f"Geçersiz dosya uzantısı (.{ext}). Desteklenen uzantılar: {', '.join(sorted(allowed_ext)).upper()}."
         )
 
-    if not file_bytes:
-        raise ImageValidationError("Yüklenen dosya boş.")
 
-    # Step 1: Verify structural integrity with Pillow
+def _verify_structure(file_bytes: bytes) -> None:
+    """Reject files that Pillow cannot parse as an image container."""
     try:
         with Image.open(io.BytesIO(file_bytes)) as img:
             img.verify()
     # ImportError: ultralytics patches Image.open and may try to import optional HEIF plugins on failure.
-    except (UnidentifiedImageError, OSError, SyntaxError, ImportError) as exc:
+    except (OSError, SyntaxError, ImportError) as exc:
         raise ImageValidationError("Dosya bozuk veya geçerli bir görsel formatında değil.") from exc
 
-    # Step 2: Re-open and decode pixel data to catch truncated files & extract properties
+
+def _decode_properties(
+    file_bytes: bytes, allowed_fmt: set[str] | frozenset[str]
+) -> tuple[str, str, int, int, str, bool, int]:
+    """Re-open the image, decode pixels, and return extracted properties."""
     try:
         with Image.open(io.BytesIO(file_bytes)) as img:
             img.load()
@@ -105,8 +103,31 @@ def validate_and_extract_image_info(
             mime_type = Image.MIME.get(detected_format, "application/octet-stream")
     except ImageValidationError:
         raise
-    except (UnidentifiedImageError, OSError, SyntaxError, ValueError, ImportError) as exc:
+    except (OSError, SyntaxError, ValueError, ImportError) as exc:
         raise ImageValidationError("Görsel içeriği okunamadı; dosya bozuk veya eksik olabilir.") from exc
+    return detected_format, mime_type, width, height, mode, is_animated, frame_count
+
+
+def validate_and_extract_image_info(
+    filename: str,
+    file_bytes: bytes,
+    allowed_extensions: set[str] | frozenset[str] | None = None,
+    allowed_formats: set[str] | frozenset[str] | None = None,
+) -> ImageInfo:
+    """Validate uploaded image bytes and return ImageInfo, or raise ImageValidationError."""
+    allowed_ext = allowed_extensions or Config.ALLOWED_EXTENSIONS
+    allowed_fmt = allowed_formats or Config.ALLOWED_FORMATS
+
+    clean_name = _clean_filename(filename)
+    _require_allowed_extension(clean_name, allowed_ext)
+
+    if not file_bytes:
+        raise ImageValidationError("Yüklenen dosya boş.")
+
+    _verify_structure(file_bytes)
+    detected_format, mime_type, width, height, mode, is_animated, frame_count = _decode_properties(
+        file_bytes, allowed_fmt
+    )
 
     return ImageInfo(
         filename=clean_name,

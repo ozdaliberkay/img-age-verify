@@ -24,7 +24,8 @@ def test_png_with_stable_diffusion_parameters_detected():
     meta = PngImagePlugin.PngInfo()
     meta.add_text(
         "parameters",
-        "a portrait of a cat\nNegative prompt: blurry\nSteps: 25, Sampler: Euler a, CFG scale: 7, Seed: 123456, Model hash: abcdef",
+        "a portrait of a cat\nNegative prompt: blurry\nSteps: 25, Sampler: Euler a, "
+        "CFG scale: 7, Seed: 123456, Model hash: abcdef",
     )
     meta.add_text("Software", "AUTOMATIC1111")
     Image.new("RGB", (64, 64), color=(10, 20, 30)).save(buf, format="PNG", pnginfo=meta)
@@ -34,7 +35,8 @@ def test_png_with_stable_diffusion_parameters_detected():
 
     assert result.status == DetectorStatus.COMPLETED
     assert result.verdict == VerdictLevel.AI_DETECTED
-    assert result.confidence is not None and result.confidence >= 0.7
+    assert result.confidence is not None
+    assert result.confidence >= 0.7
     assert "AUTOMATIC1111 WebUI" in result.details["matched_signatures"]
 
 
@@ -72,4 +74,3 @@ def test_c2pa_binary_marker_with_chatgpt_detected():
     assert result.details["has_c2pa"] is True
     assert "ChatGPT" in result.details["matched_signatures"]
     assert "OpenAI" in result.details["matched_signatures"]
-

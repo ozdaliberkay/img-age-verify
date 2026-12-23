@@ -86,7 +86,7 @@ class TestTCPNetworking(unittest.TestCase):
 
         srv = NetworkManager(
             on_connected=lambda _p: server_connected.set(),
-            on_message=lambda m: server_msgs.append(m),
+            on_message=server_msgs.append,
             on_disconnected=lambda _r: None,
             on_log=lambda _t: None,
         )

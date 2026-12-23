@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import random
+import secrets
 import tkinter as tk
 from datetime import datetime
 from tkinter import messagebox, scrolledtext
-from typing import Dict, Optional, Set, Tuple
 
 from game_logic import (
     COL_LABELS,
@@ -52,14 +51,14 @@ class BattleshipApp(tk.Tk):
         self.player_board = Board()
         self.player_board.auto_place_all()
 
-        self.enemy_shots_view: Dict[Coord, str] = {}  # "hit" | "miss"
-        self.enemy_radar_view: Dict[Coord, str] = {}  # "detected" | "clear"
+        self.enemy_shots_view: dict[Coord, str] = {}  # "hit" | "miss"
+        self.enemy_radar_view: dict[Coord, str] = {}  # "detected" | "clear"
 
-        self.ai_player: Optional[AIPlayer] = None
+        self.ai_player: AIPlayer | None = None
         self.game_active = False
         self.my_turn = False
-        self.my_roll: Optional[int] = None
-        self.enemy_roll: Optional[int] = None
+        self.my_roll: int | None = None
+        self.enemy_roll: int | None = None
 
         self.radar_left = 3
         self.torpedo_left = 2
@@ -73,8 +72,8 @@ class BattleshipApp(tk.Tk):
         self.weapon_var = tk.StringVar(value="normal")
         self.status_var = tk.StringVar(value="Ready. Place ships and choose a mode.")
 
-        self.hover_player_cell: Optional[Coord] = None
-        self.hover_enemy_cell: Optional[Coord] = None
+        self.hover_player_cell: Coord | None = None
+        self.hover_enemy_cell: Coord | None = None
 
         self.net = NetworkManager(
             on_connected=lambda peer: self.after(0, self._on_net_connected, peer),
@@ -383,7 +382,7 @@ class BattleshipApp(tk.Tk):
         self._on_alloc_mode_change()
         self.log_output("New random ship allocation generated.")
 
-    def _next_manual_ship(self) -> Optional[Tuple[str, int]]:
+    def _next_manual_ship(self) -> tuple[str, int] | None:
         idx = len(self.player_board.ships)
         if idx < len(SHIP_DEFS):
             return SHIP_DEFS[idx]
@@ -391,7 +390,7 @@ class BattleshipApp(tk.Tk):
 
     # ------------------------------------------------------------------ Canvas Helpers
     @staticmethod
-    def _canvas_to_cell(x: int, y: int) -> Optional[Coord]:
+    def _canvas_to_cell(x: int, y: int) -> Coord | None:
         c = (x - HEADER_SIZE) // CELL_SIZE
         r = (y - HEADER_SIZE) // CELL_SIZE
         if 0 <= r < GRID_SIZE and 0 <= c < GRID_SIZE:
@@ -418,8 +417,11 @@ class BattleshipApp(tk.Tk):
 
     def _draw_player_board(self) -> None:
         self._draw_grid_base(self.player_canvas)
+        self._draw_placed_ships()
+        self._draw_placement_preview()
+        self._draw_incoming_shots()
 
-        # Draw placed ships
+    def _draw_placed_ships(self) -> None:
         for ship in self.player_board.ships:
             for idx, (r, c) in enumerate(ship.cells):
                 x0 = HEADER_SIZE + c * CELL_SIZE + 3
@@ -438,35 +440,39 @@ class BattleshipApp(tk.Tk):
                         fill="#222222",
                     )
 
-        # Manual placement hover preview
-        if (
-            not self.game_active
-            and self.alloc_mode_var.get() == "manual"
-            and self.hover_player_cell is not None
-        ):
-            nxt = self._next_manual_ship()
-            if nxt is not None:
-                _name, size = nxt
-                r, c = self.hover_player_cell
-                orient = self.orient_var.get()
-                valid_cells = self.player_board.build_ship_cells(r, c, size, orient)
-                color = PREVIEW_OK if valid_cells is not None else PREVIEW_BAD
-                for i in range(size):
-                    rr = r + (i if orient == "V" else 0)
-                    cc = c + (i if orient == "H" else 0)
-                    if 0 <= rr < GRID_SIZE and 0 <= cc < GRID_SIZE:
-                        x0 = HEADER_SIZE + cc * CELL_SIZE + 2
-                        y0 = HEADER_SIZE + rr * CELL_SIZE + 2
-                        self.player_canvas.create_rectangle(
-                            x0,
-                            y0,
-                            x0 + CELL_SIZE - 4,
-                            y0 + CELL_SIZE - 4,
-                            outline=color,
-                            width=2.5,
-                        )
+    def _draw_placement_preview(self) -> None:
+        preview = self._placement_preview_spec()
+        if preview is None:
+            return
+        size, r, c, orient, color = preview
+        for i in range(size):
+            rr = r + (i if orient == "V" else 0)
+            cc = c + (i if orient == "H" else 0)
+            self._draw_preview_cell(rr, cc, color)
 
-        # Draw incoming enemy hits/misses
+    def _placement_preview_spec(self) -> tuple[int, int, int, str, str] | None:
+        if self.game_active or self.alloc_mode_var.get() != "manual" or self.hover_player_cell is None:
+            return None
+        nxt = self._next_manual_ship()
+        if nxt is None:
+            return None
+        _name, size = nxt
+        r, c = self.hover_player_cell
+        orient = self.orient_var.get()
+        valid_cells = self.player_board.build_ship_cells(r, c, size, orient)
+        color = PREVIEW_OK if valid_cells is not None else PREVIEW_BAD
+        return size, r, c, orient, color
+
+    def _draw_preview_cell(self, r: int, c: int, color: str) -> None:
+        if not (0 <= r < GRID_SIZE and 0 <= c < GRID_SIZE):
+            return
+        x0 = HEADER_SIZE + c * CELL_SIZE + 2
+        y0 = HEADER_SIZE + r * CELL_SIZE + 2
+        self.player_canvas.create_rectangle(
+            x0, y0, x0 + CELL_SIZE - 4, y0 + CELL_SIZE - 4, outline=color, width=2.5
+        )
+
+    def _draw_incoming_shots(self) -> None:
         for (r, c), state in self.player_board.shots_received.items():
             cx = HEADER_SIZE + c * CELL_SIZE + CELL_SIZE // 2
             cy = HEADER_SIZE + r * CELL_SIZE + CELL_SIZE // 2
@@ -481,32 +487,32 @@ class BattleshipApp(tk.Tk):
 
     def _draw_enemy_board(self) -> None:
         self._draw_grid_base(self.enemy_canvas)
+        self._draw_radar_markers()
+        self._draw_enemy_shots()
+        self._draw_attack_preview()
 
-        # Draw radar markers first
+    def _draw_radar_markers(self) -> None:
         for (r, c), r_state in self.enemy_radar_view.items():
             if (r, c) in self.enemy_shots_view:
                 continue
-            x0 = HEADER_SIZE + c * CELL_SIZE + 2
-            y0 = HEADER_SIZE + r * CELL_SIZE + 2
-            x1 = x0 + CELL_SIZE - 4
-            y1 = y0 + CELL_SIZE - 4
-            if r_state == "detected":
-                self.enemy_canvas.create_rectangle(
-                    x0, y0, x1, y1, fill=RADAR_DETECTED_COLOR, outline="#ffffff", width=1.5
-                )
-                self.enemy_canvas.create_text(
-                    (x0 + x1) // 2,
-                    (y0 + y1) // 2,
-                    text="?",
-                    font=("TkDefaultFont", 10, "bold"),
-                    fill="#111111",
-                )
-            else:
-                self.enemy_canvas.create_rectangle(
-                    x0, y0, x1, y1, fill=RADAR_CLEAR_COLOR, outline=GRID_LINE
-                )
+            self._draw_radar_cell(r, c, r_state)
 
-        # Draw shots
+    def _draw_radar_cell(self, r: int, c: int, r_state: str) -> None:
+        x0 = HEADER_SIZE + c * CELL_SIZE + 2
+        y0 = HEADER_SIZE + r * CELL_SIZE + 2
+        x1 = x0 + CELL_SIZE - 4
+        y1 = y0 + CELL_SIZE - 4
+        if r_state == "detected":
+            self.enemy_canvas.create_rectangle(
+                x0, y0, x1, y1, fill=RADAR_DETECTED_COLOR, outline="#ffffff", width=1.5
+            )
+            self.enemy_canvas.create_text(
+                (x0 + x1) // 2, (y0 + y1) // 2, text="?", font=("TkDefaultFont", 10, "bold"), fill="#111111"
+            )
+            return
+        self.enemy_canvas.create_rectangle(x0, y0, x1, y1, fill=RADAR_CLEAR_COLOR, outline=GRID_LINE)
+
+    def _draw_enemy_shots(self) -> None:
         for (r, c), state in self.enemy_shots_view.items():
             cx = HEADER_SIZE + c * CELL_SIZE + CELL_SIZE // 2
             cy = HEADER_SIZE + r * CELL_SIZE + CELL_SIZE // 2
@@ -519,48 +525,51 @@ class BattleshipApp(tk.Tk):
                     cx - 4, cy - 4, cx + 4, cy + 4, fill=MISS_COLOR, outline="#444444"
                 )
 
-        # Hover targeting preview when it's player's turn
-        if self.game_active and self.my_turn and self.hover_enemy_cell is not None:
-            r, c = self.hover_enemy_cell
-            weapon = self.weapon_var.get()
-            for rr, cc in get_area_cells(r, c, weapon):
-                x0 = HEADER_SIZE + cc * CELL_SIZE + 2
-                y0 = HEADER_SIZE + rr * CELL_SIZE + 2
-                self.enemy_canvas.create_rectangle(
-                    x0,
-                    y0,
-                    x0 + CELL_SIZE - 4,
-                    y0 + CELL_SIZE - 4,
-                    outline=PREVIEW_TARGET,
-                    width=2,
-                )
+    def _draw_attack_preview(self) -> None:
+        if not (self.game_active and self.my_turn and self.hover_enemy_cell is not None):
+            return
+        r, c = self.hover_enemy_cell
+        for rr, cc in get_area_cells(r, c, self.weapon_var.get()):
+            x0 = HEADER_SIZE + cc * CELL_SIZE + 2
+            y0 = HEADER_SIZE + rr * CELL_SIZE + 2
+            self.enemy_canvas.create_rectangle(
+                x0, y0, x0 + CELL_SIZE - 4, y0 + CELL_SIZE - 4, outline=PREVIEW_TARGET, width=2
+            )
 
     def _refresh_all(self) -> None:
         self._draw_player_board()
         self._draw_enemy_board()
+        self._refresh_allocation_label()
+        self._refresh_weapon_controls()
 
+    def _refresh_allocation_label(self) -> None:
         nxt = self._next_manual_ship()
         if nxt is None:
             self.next_ship_lbl.configure(text="All 5 ships placed (ready)")
         else:
             self.next_ship_lbl.configure(text=f"Next: {nxt[0]} ({nxt[1]} cells)")
 
+    def _refresh_weapon_controls(self) -> None:
+        turn_ready = self.game_active and self.my_turn
         self.radar_rb.configure(
             text=f"Radar 4x4 (Left: {self.radar_left})",
-            state=tk.NORMAL if (self.game_active and self.my_turn and self.radar_left > 0) else tk.DISABLED,
+            state=self._weapon_state(turn_ready, self.radar_left),
         )
         self.torpedo_rb.configure(
             text=f"Torpedo 3x3 (Left: {self.torpedo_left})",
-            state=tk.NORMAL if (self.game_active and self.my_turn and self.torpedo_left > 0) else tk.DISABLED,
+            state=self._weapon_state(turn_ready, self.torpedo_left),
         )
-        self.normal_rb.configure(
-            state=tk.NORMAL if (self.game_active and self.my_turn) else tk.DISABLED
-        )
+        self.normal_rb.configure(state=tk.NORMAL if turn_ready else tk.DISABLED)
+        self._reset_spent_weapon()
 
-        # Fallback to normal if selected special weapon has 0 left
-        if self.weapon_var.get() == "radar" and self.radar_left <= 0:
-            self.weapon_var.set("normal")
-        if self.weapon_var.get() == "torpedo" and self.torpedo_left <= 0:
+    @staticmethod
+    def _weapon_state(turn_ready: bool, remaining: int) -> str:
+        return tk.NORMAL if turn_ready and remaining > 0 else tk.DISABLED
+
+    def _reset_spent_weapon(self) -> None:
+        spent = {"radar": self.radar_left, "torpedo": self.torpedo_left}
+        current = self.weapon_var.get()
+        if spent.get(current, 1) <= 0:
             self.weapon_var.set("normal")
 
     # ------------------------------------------------------------------ Canvas Events
@@ -613,28 +622,25 @@ class BattleshipApp(tk.Tk):
         if cell is None:
             return
 
-        r, c = cell
-        weapon = self.weapon_var.get()
+        self._start_player_weapon(self.weapon_var.get(), cell[0], cell[1])
 
+    def _start_player_weapon(self, weapon: str, r: int, c: int) -> None:
         if weapon == "normal":
             if (r, c) in self.enemy_shots_view:
                 self.log_output(f"Already attacked {coord_to_str(r, c)}. Choose another cell.")
                 return
             self._execute_player_attack("normal", r, c)
-        elif weapon == "radar":
-            if self.radar_left <= 0:
-                self.weapon_var.set("normal")
-                self._refresh_all()
-                return
+            return
+        remaining = self.radar_left if weapon == "radar" else self.torpedo_left
+        if remaining <= 0:
+            self.weapon_var.set("normal")
+            self._refresh_all()
+            return
+        if weapon == "radar":
             self.radar_left -= 1
-            self._execute_player_attack("radar", r, c)
-        elif weapon == "torpedo":
-            if self.torpedo_left <= 0:
-                self.weapon_var.set("normal")
-                self._refresh_all()
-                return
+        else:
             self.torpedo_left -= 1
-            self._execute_player_attack("torpedo", r, c)
+        self._execute_player_attack(weapon, r, c)
 
     # ------------------------------------------------------------------ Mode & Connection
     def _on_conn_mode_change(self) -> None:
@@ -727,44 +733,37 @@ class BattleshipApp(tk.Tk):
         mode = self.conn_mode_var.get()
 
         if mode == "ai" and self.ai_player is not None:
-            if weapon == "normal":
-                self.log_output(f"Your bomb goes to: {coord_to_str(r, c)}")
-                res = self.ai_player.board.receive_shot(r, c)
-                self._apply_player_shot_result(res)
-            elif weapon == "radar":
-                self.log_output(
-                    f"Your Radar (4x4) scans around {coord_to_str(r, c)} (Left: {self.radar_left})"
-                )
-                res = self.ai_player.board.receive_radar(r, c)
-                self._apply_player_radar_result(res)
-            elif weapon == "torpedo":
-                self.log_output(
-                    f"Your Torpedo (3x3) strikes {coord_to_str(r, c)}! (Left: {self.torpedo_left})"
-                )
-                res = self.ai_player.board.receive_torpedo(r, c)
-                self._apply_player_torpedo_result(res)
-
+            self._resolve_ai_board_attack(weapon, r, c)
             self._refresh_all()
             if self.game_active:
                 self.status_var.set("Computer is thinking...")
                 self.after(550, self._run_ai_turn)
             return
 
-        # Network mode
-        if weapon == "normal":
-            self.log_output(f"Your bomb goes to: {coord_to_str(r, c)}")
-        elif weapon == "radar":
-            self.log_output(
-                f"Your Radar (4x4) scans at {coord_to_str(r, c)} (Left: {self.radar_left})"
-            )
-        elif weapon == "torpedo":
-            self.log_output(
-                f"Your Torpedo (3x3) strikes {coord_to_str(r, c)} (Left: {self.torpedo_left})"
-            )
-
+        self._log_player_weapon(weapon, r, c, network=True)
         self.status_var.set("Waiting for enemy response...")
         self.net.send({"type": "attack", "weapon": weapon, "r": r, "c": c})
         self._refresh_all()
+
+    def _log_player_weapon(self, weapon: str, r: int, c: int, network: bool = False) -> None:
+        label = coord_to_str(r, c)
+        if weapon == "normal":
+            self.log_output(f"Your bomb goes to: {label}")
+        elif weapon == "radar":
+            where = "at" if network else "around"
+            self.log_output(f"Your Radar (4x4) scans {where} {label} (Left: {self.radar_left})")
+        elif weapon == "torpedo":
+            bang = "" if network else "!"
+            self.log_output(f"Your Torpedo (3x3) strikes {label}{bang} (Left: {self.torpedo_left})")
+
+    def _resolve_ai_board_attack(self, weapon: str, r: int, c: int) -> None:
+        self._log_player_weapon(weapon, r, c)
+        if weapon == "normal":
+            self._apply_player_shot_result(self.ai_player.board.receive_shot(r, c))
+        elif weapon == "radar":
+            self._apply_player_radar_result(self.ai_player.board.receive_radar(r, c))
+        elif weapon == "torpedo":
+            self._apply_player_torpedo_result(self.ai_player.board.receive_torpedo(r, c))
 
     def _apply_player_shot_result(self, res: dict) -> None:
         coord = tuple(res["coord"])
@@ -807,147 +806,160 @@ class BattleshipApp(tk.Tk):
         if not self.game_active or self.ai_player is None:
             return
         weapon, (r, c) = self.ai_player.choose_move()
-
-        if weapon == "normal":
-            self.log_output(f"Computer attacked you on: {coord_to_str(r, c)}")
-            res = self.player_board.receive_shot(r, c)
-            self.ai_player.record_attack_result("normal", res)
-            if res["hit"]:
-                self.log_output("Computer hit your ship!")
-                if res["sunk_ship"]:
-                    self.log_output(f"Computer sunk your {res['sunk_ship']}!")
-            else:
-                self.log_output("Computer missed.")
-            if res["game_over"]:
-                self._refresh_all()
-                self._finish_game(player_won=False)
-                return
-
-        elif weapon == "radar":
-            self.ai_player.radar_left -= 1
-            self.log_output(f"Computer used Radar (4x4) near {coord_to_str(r, c)}!")
-            res = self.player_board.receive_radar(r, c)
-            self.ai_player.record_attack_result("radar", res)
-            self.log_output(f"Computer's radar detected {len(res['detected'])} cell(s).")
-
-        elif weapon == "torpedo":
-            self.ai_player.torpedo_left -= 1
-            self.log_output(f"Computer launched Torpedo (3x3) at {coord_to_str(r, c)}!")
-            res = self.player_board.receive_torpedo(r, c)
-            self.ai_player.record_attack_result("torpedo", res)
-            self.log_output(
-                f"Computer torpedo result: {res['hits']} hit(s), {res['misses']} miss(es)."
-            )
-            for name in res["sunk_ships"]:
-                self.log_output(f"Computer sunk your {name}!")
-            if res["game_over"]:
-                self._refresh_all()
-                self._finish_game(player_won=False)
-                return
+        game_over = self._apply_ai_weapon(weapon, r, c)
+        if game_over:
+            self._refresh_all()
+            self._finish_game(player_won=False)
+            return
 
         self.my_turn = True
         self.status_var.set("It is your turn!")
         self.log_output("It is your turn!")
         self._refresh_all()
 
+    def _apply_ai_weapon(self, weapon: str, r: int, c: int) -> bool:
+        if weapon == "normal":
+            return self._apply_ai_normal(r, c)
+        if weapon == "radar":
+            self._apply_ai_radar(r, c)
+            return False
+        if weapon == "torpedo":
+            return self._apply_ai_torpedo(r, c)
+        return False
+
+    def _apply_ai_normal(self, r: int, c: int) -> bool:
+        self.log_output(f"Computer attacked you on: {coord_to_str(r, c)}")
+        res = self.player_board.receive_shot(r, c)
+        self.ai_player.record_attack_result("normal", res)
+        if res["hit"]:
+            self.log_output("Computer hit your ship!")
+            if res["sunk_ship"]:
+                self.log_output(f"Computer sunk your {res['sunk_ship']}!")
+        else:
+            self.log_output("Computer missed.")
+        return bool(res["game_over"])
+
+    def _apply_ai_radar(self, r: int, c: int) -> None:
+        self.ai_player.radar_left -= 1
+        self.log_output(f"Computer used Radar (4x4) near {coord_to_str(r, c)}!")
+        res = self.player_board.receive_radar(r, c)
+        self.ai_player.record_attack_result("radar", res)
+        self.log_output(f"Computer's radar detected {len(res['detected'])} cell(s).")
+
+    def _apply_ai_torpedo(self, r: int, c: int) -> bool:
+        self.ai_player.torpedo_left -= 1
+        self.log_output(f"Computer launched Torpedo (3x3) at {coord_to_str(r, c)}!")
+        res = self.player_board.receive_torpedo(r, c)
+        self.ai_player.record_attack_result("torpedo", res)
+        self.log_output(f"Computer torpedo result: {res['hits']} hit(s), {res['misses']} miss(es).")
+        for name in res["sunk_ships"]:
+            self.log_output(f"Computer sunk your {name}!")
+        return bool(res["game_over"])
+
     # ------------------------------------------------------------------ Network Callbacks
     def _on_net_connected(self, _peer: str) -> None:
-        self.my_roll = random.randint(1, 100)
+        self.my_roll = secrets.randbelow(100) + 1
         self.net.send({"type": "hello", "roll": self.my_roll})
 
     def _on_net_message(self, msg: dict) -> None:
-        mtype = msg.get("type")
+        handlers = {
+            "hello": self._on_hello_message,
+            "chat": self._on_chat_message,
+            "attack": self._on_attack_message,
+            "attack_result": self._on_attack_result_message,
+            "bye": self._on_bye_message,
+        }
+        handler = handlers.get(msg.get("type"))
+        if handler is not None:
+            handler(msg)
 
-        if mtype == "hello":
-            self.enemy_roll = int(msg.get("roll", 0))
-            if self.my_roll is None:
-                self.my_roll = random.randint(1, 100)
-                self.net.send({"type": "hello", "roll": self.my_roll})
+    def _on_hello_message(self, msg: dict) -> None:
+        self.enemy_roll = int(msg.get("roll", 0))
+        if self.my_roll is None:
+            self.my_roll = secrets.randbelow(100) + 1
+            self.net.send({"type": "hello", "roll": self.my_roll})
 
-            # Tie-breaker: server wins ties
-            if self.my_roll == self.enemy_roll:
-                i_start = self.net.role == "server"
-            else:
-                i_start = self.my_roll > self.enemy_roll
+        i_start = self.net.role == "server" if self.my_roll == self.enemy_roll else self.my_roll > self.enemy_roll
+        self.game_active = True
+        self.my_turn = i_start
+        self.log_output(f"You chose: {self.my_roll}, and your enemy chose: {self.enemy_roll}")
+        if i_start:
+            self.log_output("You will start playing!")
+            self.status_var.set("Connected — It is your turn!")
+        else:
+            self.log_output("Your enemy will start playing!")
+            self.status_var.set("Connected — Enemy's turn...")
+        self._refresh_all()
 
-            self.game_active = True
-            self.my_turn = i_start
-            self.log_output(
-                f"You chose: {self.my_roll}, and your enemy chose: {self.enemy_roll}"
-            )
-            if i_start:
-                self.log_output("You will start playing!")
-                self.status_var.set("Connected — It is your turn!")
-            else:
-                self.log_output("Your enemy will start playing!")
-                self.status_var.set("Connected — Enemy's turn...")
-            self._refresh_all()
+    def _on_chat_message(self, msg: dict) -> None:
+        self.append_chat("Enemy", msg.get("text", ""), is_me=False)
 
-        elif mtype == "chat":
-            self.append_chat("Enemy", msg.get("text", ""), is_me=False)
+    def _on_attack_message(self, msg: dict) -> None:
+        weapon = msg.get("weapon", "normal")
+        r = int(msg["r"])
+        c = int(msg["c"])
+        game_over = self._resolve_incoming_attack(weapon, r, c)
+        self._refresh_all()
+        if game_over:
+            self._finish_game(player_won=False)
+            return
+        self.my_turn = True
+        self.status_var.set("It is your turn!")
+        self.log_output("It is your turn!")
+        self._refresh_all()
 
-        elif mtype == "attack":
-            weapon = msg.get("weapon", "normal")
-            r = int(msg["r"])
-            c = int(msg["c"])
+    def _resolve_incoming_attack(self, weapon: str, r: int, c: int) -> bool:
+        if weapon == "normal":
+            return self._resolve_incoming_normal(r, c)
+        if weapon == "radar":
+            self._resolve_incoming_radar(r, c)
+            return False
+        if weapon == "torpedo":
+            return self._resolve_incoming_torpedo(r, c)
+        return False
 
-            if weapon == "normal":
-                self.log_output(f"Your enemy attacked you on: {coord_to_str(r, c)}")
-                res = self.player_board.receive_shot(r, c)
-                if res["hit"]:
-                    self.log_output("Your enemy hit you!")
-                    if res["sunk_ship"]:
-                        self.log_output(f"Your enemy sunk your {res['sunk_ship']}!")
-                else:
-                    self.log_output("Your enemy missed!")
-                self.net.send({"type": "attack_result", "weapon": "normal", "result": res})
-                game_over = res["game_over"]
+    def _resolve_incoming_normal(self, r: int, c: int) -> bool:
+        self.log_output(f"Your enemy attacked you on: {coord_to_str(r, c)}")
+        res = self.player_board.receive_shot(r, c)
+        if res["hit"]:
+            self.log_output("Your enemy hit you!")
+            if res["sunk_ship"]:
+                self.log_output(f"Your enemy sunk your {res['sunk_ship']}!")
+        else:
+            self.log_output("Your enemy missed!")
+        self.net.send({"type": "attack_result", "weapon": "normal", "result": res})
+        return bool(res["game_over"])
 
-            elif weapon == "radar":
-                self.log_output(f"Your enemy scanned {coord_to_str(r, c)} with Radar (4x4)!")
-                res = self.player_board.receive_radar(r, c)
-                self.net.send({"type": "attack_result", "weapon": "radar", "result": res})
-                game_over = False
+    def _resolve_incoming_radar(self, r: int, c: int) -> None:
+        self.log_output(f"Your enemy scanned {coord_to_str(r, c)} with Radar (4x4)!")
+        res = self.player_board.receive_radar(r, c)
+        self.net.send({"type": "attack_result", "weapon": "radar", "result": res})
 
-            elif weapon == "torpedo":
-                self.log_output(f"Your enemy launched Torpedo (3x3) at {coord_to_str(r, c)}!")
-                res = self.player_board.receive_torpedo(r, c)
-                self.log_output(
-                    f"Enemy torpedo hit {res['hits']} cell(s)!"
-                )
-                for name in res["sunk_ships"]:
-                    self.log_output(f"Your enemy sunk your {name}!")
-                self.net.send({"type": "attack_result", "weapon": "torpedo", "result": res})
-                game_over = res["game_over"]
-            else:
-                game_over = False
+    def _resolve_incoming_torpedo(self, r: int, c: int) -> bool:
+        self.log_output(f"Your enemy launched Torpedo (3x3) at {coord_to_str(r, c)}!")
+        res = self.player_board.receive_torpedo(r, c)
+        self.log_output(f"Enemy torpedo hit {res['hits']} cell(s)!")
+        for name in res["sunk_ships"]:
+            self.log_output(f"Your enemy sunk your {name}!")
+        self.net.send({"type": "attack_result", "weapon": "torpedo", "result": res})
+        return bool(res["game_over"])
 
-            self._refresh_all()
-            if game_over:
-                self._finish_game(player_won=False)
-            else:
-                self.my_turn = True
-                self.status_var.set("It is your turn!")
-                self.log_output("It is your turn!")
-                self._refresh_all()
+    def _on_attack_result_message(self, msg: dict) -> None:
+        weapon = msg.get("weapon", "normal")
+        res = msg.get("result", {})
+        if weapon == "normal":
+            self._apply_player_shot_result(res)
+        elif weapon == "radar":
+            self._apply_player_radar_result(res)
+        elif weapon == "torpedo":
+            self._apply_player_torpedo_result(res)
+        if self.game_active:
+            self.status_var.set("Enemy's turn...")
+        self._refresh_all()
 
-        elif mtype == "attack_result":
-            weapon = msg.get("weapon", "normal")
-            res = msg.get("result", {})
-            if weapon == "normal":
-                self._apply_player_shot_result(res)
-            elif weapon == "radar":
-                self._apply_player_radar_result(res)
-            elif weapon == "torpedo":
-                self._apply_player_torpedo_result(res)
-
-            if self.game_active:
-                self.status_var.set("Enemy's turn...")
-            self._refresh_all()
-
-        elif mtype == "bye":
-            self.log_output("Enemy left the game.")
-            self._on_net_disconnected("Enemy left the game.")
+    def _on_bye_message(self, _msg: dict) -> None:
+        self.log_output("Enemy left the game.")
+        self._on_net_disconnected("Enemy left the game.")
 
     def _on_net_disconnected(self, reason: str) -> None:
         if self.game_active or self.net.is_active:

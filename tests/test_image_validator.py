@@ -7,7 +7,10 @@ import io
 import pytest
 from PIL import Image
 
-from services.image_validator import ImageValidationError, validate_and_extract_image_info
+from services.image_validator import (
+    ImageValidationError,
+    validate_and_extract_image_info,
+)
 
 
 def _make_image_bytes(fmt: str = "PNG", size: tuple[int, int] = (64, 48)) -> bytes:
