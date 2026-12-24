@@ -8,7 +8,7 @@
 | Test edilen modül | `detectors/opencv_forgery_detector.py` → `OpenCVForgeryDetector` |
 | İlgili dosyalar | `services/verdict_engine.py`, `config.py`, `static/js/ui/render.js`, `static/js/ui/overlay.js`, `templates/index.html` |
 | Otomatik testler | `tests/test_opencv_forgery_detector.py`, `tests/test_verdict_engine.py`, `tests/test_app.py` |
-| Hazırlayan | [Osman Avcı – 242802032] |
+| Hazırlayan | Osman Avcı – 242802032 |
 | Tarih | 19.12.2026 |
 
 ---

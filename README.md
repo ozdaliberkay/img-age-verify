@@ -91,7 +91,7 @@ models/ (CNN ve Bi-LSTM ağırlıkları repoda; MiVOLO ve diğer indirilen model
 ## Yazılım Kalitesi
 - `python scripts/quality_report.py` → `docs/KALITE_RAPORU.md` (Kiviat grafiği, blok histogramı, McCabe, bakım indeksi, kod tekrarı).
 - Pylint: `python -m pylint app.py config.py detectors services scripts tests` (`.pylintrc`, hedef 10/10).
-- SonarQube: `sonar-project.properties` hazır (`pytest --cov=. --cov-report=xml && sonar-scanner`). 19.12.2026 koşumu: Quality Gate OK, 0 bug / 0 vulnerability / 0 code smell. Ayrıntı: `docs/SONARQUBE_RAPORU.md`.
+- SonarQube Cloud: her push'ta GitHub Actions (`.github/workflows/build.yml`) testleri coverage ile çalıştırır ve analizi gönderir. 24.12.2026 analizi: Quality Gate **Passed**, 0 açık issue, coverage %74,5, tekrar %0,0. Ayrıntı: `docs/SONARQUBE_RAPORU.md`, ekran görüntüleri: `SonarQube/`.
 - Test senaryoları: `docs/TEST_CASES_US3_US6.md`, `docs/STD_US2_KLASIK_SAHTECILIK.md` (US-2 STD, 8 test case).
 - Süreç takibi: [Trello Scrum Board](https://trello.com/b/1FNybbbx/img-age-verify-scrum-board).
 
